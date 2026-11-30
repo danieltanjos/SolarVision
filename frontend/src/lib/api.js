@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { COLUNAS_PERFIL, COLUNAS_PERFIL_BASE, colunaInexistente, perfilComPadrao, semColunasNovas } from "./perfil.js";
 
 // No navegador o Vite injeta import.meta.env; no Node (teste e2e) as variáveis vêm de process.env.
 const env = import.meta.env ?? process.env;
@@ -117,23 +118,18 @@ export function deleteCleaning(id) {
   return unwrap(supabase.from("limpezas").delete().eq("id", id));
 }
 
-const COLUNAS_PERFIL =
-  "id, nome, email, role, criadoEm:criado_em, alertaLimpeza:alerta_limpeza, alertaPrevisao:alerta_previsao, " +
-  "alertaDesempenho:alerta_desempenho, alertaDeficit:alerta_deficit, limiarLimpeza:limiar_limpeza, limiarPrevisao:limiar_previsao, " +
-  "tarifaPadrao:tarifa_padrao, custoLimpezaPadrao:custo_limpeza_padrao";
-
 // A RLS só devolve a linha do próprio usuário logado. Limiares em fração (0,10 = 10 %).
-// Antes da migration 20261125090000 (coletor de eventos) a coluna rastreamento não existe (erro 42703):
-// o perfil carrega sem ela, com o rastreamento ligado, para o app não perder o usuário (e o papel) no meio do deploy.
+// Sem as colunas de migrations ainda não aplicadas (lib/perfil.js), carrega com o padrão delas.
 export async function getCurrentUser() {
-  const { data, error } = await supabase.from("usuarios").select(`${COLUNAS_PERFIL}, rastreamento`).single();
+  const { data, error } = await supabase.from("usuarios").select(COLUNAS_PERFIL).single();
   if (!error) return data;
-  if (error.code !== "42703") throw error;
-  return { ...(await unwrap(supabase.from("usuarios").select(COLUNAS_PERFIL).single())), rastreamento: true };
+  if (!colunaInexistente(error)) throw error;
+  return perfilComPadrao(await unwrap(supabase.from("usuarios").select(COLUNAS_PERFIL_BASE).single()));
 }
 
 // Nome e preferências do usuário logado; só os campos informados mudam. O banco recusa role e email (grant por coluna).
-export function salvarPerfil(id, perfil) {
+// Sem as colunas de migrations ainda não aplicadas, salva o resto.
+export async function salvarPerfil(id, perfil) {
   const colunas = {
     nome: perfil.nome?.trim(),
     alerta_limpeza: perfil.alertaLimpeza,
@@ -146,7 +142,10 @@ export function salvarPerfil(id, perfil) {
     custo_limpeza_padrao: perfil.custoLimpezaPadrao,
     rastreamento: perfil.rastreamento
   };
-  return unwrap(supabase.from("usuarios").update(colunas).eq("id", id));
+  const { data, error } = await supabase.from("usuarios").update(colunas).eq("id", id);
+  if (!error) return data;
+  if (!colunaInexistente(error)) throw error;
+  return unwrap(supabase.from("usuarios").update(semColunasNovas(colunas)).eq("id", id));
 }
 
 // Lote de eventos de uso (lib/tracking.js) para a tabela coletora; o datalake lê de lá. Só insert:
