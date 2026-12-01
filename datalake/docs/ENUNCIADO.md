@@ -53,7 +53,7 @@ As telas, os 20 eventos, os `params` e os elementos clicáveis estão no [CONTRA
 | --- | --- |
 | `frontend/src/lib/tracking.js` | a `track()` do app: identidade, contexto, `element_id` e envio em lotes |
 | `supabase/migrations/…_coletor_eventos.sql` | tabela `eventos_coletados` (só insert) e o opt-out do rastreamento |
-| `coletor/coletar_supabase.py` | leva os eventos reais do Supabase para a landing |
+| `coletor/coletar_supabase.py` e `baixar_landing.py` | levam os eventos reais do Supabase para a landing no Storage e dela para o S3 |
 | `gerador/` (catálogo, jornadas, elementos, sujeira) | simula semanas de uso do SolarVision, com defeitos, para dar volume |
 | `pipeline/` | os jobs Bronze, Silver, as Golds, a exportação para o app e o script de sequência |
 | `workflows/` | as etapas numeradas (`01_bronze_eventos` … `10_exportar_mapa_calor`) e o workflow `medalhao.json`, numa pasta só |
@@ -184,7 +184,7 @@ docker compose run --rm app python pipeline/rodar_tudo.py        # as etapas de 
 docker compose up -d explorador                                  # console em http://localhost:8501
 ```
 
-Eventos reais: `docker compose run --rm app python coletor/coletar_supabase.py` (com a `SUPABASE_URL` no `datalake/.env` e a service key guardada pelo `segredo.ps1`, veja o [SETUP](../SETUP.md)) ou o JSONL do painel de desenvolvedor com `gerador/importar_site.py`.
+Eventos reais: `.\segredo.ps1 run --rm app python coletor/coletar_supabase.py` e depois `coletor/baixar_landing.py` (com a `SUPABASE_URL` no `datalake/.env` e a service key guardada pelo `segredo.ps1`, veja o [SETUP](../SETUP.md)) ou o JSONL do painel de desenvolvedor com `gerador/importar_site.py`.
 
 ## 7. Avaliação (a mesma rubrica do projeto-modelo)
 

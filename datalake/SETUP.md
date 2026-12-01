@@ -175,6 +175,18 @@ O script põe a chave numa variável só durante o comando, e o [`docker-compose
 
 No GitHub Actions, a mesma chave fica no secret `SUPABASE_SERVICE_KEY` do repositório (Settings > Secrets and variables > Actions). O GitHub não deixa ler o secret de volta, então ele não serve para rodar aqui: no PC, continua o `segredo.ps1` (ou `SUPABASE_SERVICE_KEY` no `.env`, em texto, em quem não usa Windows).
 
+## O uso real: landing no Storage do Supabase
+
+O dado bruto do uso real não mora no seu PC. O coletor leva os eventos da tabela `eventos_coletados` para a pasta `landing/` do bucket privado **`datalake`** do Storage do Supabase, e só depois os apaga da tabela. O S3 local (floci) é só onde o Spark trabalha: Bronze, Silver e Gold se refazem da landing a qualquer momento.
+
+```powershell
+.\segredo.ps1 run --rm app python coletor/coletar_supabase.py   # tabela -> Storage
+.\segredo.ps1 run --rm app python coletor/baixar_landing.py     # Storage -> S3 local
+.\segredo.ps1 run --rm app python pipeline/rodar_tudo.py        # medalhão e o BI no app
+```
+
+O mesmo roteiro roda sozinho todo dia no GitHub Actions ([`datalake-uso.yml`](../.github/workflows/datalake-uso.yml)), com o S3 começando vazio a cada execução. Os eventos do gerador sintético vão só para o S3 local; o Storage tem só uso real.
+
 ## Problemas comuns
 
 Se algo der errado, procure a mensagem na primeira coluna.
