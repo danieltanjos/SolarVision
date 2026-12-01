@@ -152,3 +152,13 @@ test("atividade atual ignora linhas sem data", async () => {
   const bi = { atividade_diaria: [{ data: "2026-09-27", dau: 300, janela_completa: true }, { dau: 1 }] };
   assert.equal(atividadeAtual(bi).dau, 300);
 });
+
+test("BI-EIXO: contagem pequena ganha uma marca por inteiro; grande fica com a escala do gráfico", async () => {
+  const { eixoInteiro } = await import("../src/lib/bi.js");
+  const f = (v) => String(v);
+  assert.deepEqual(eixoInteiro(2, f), { min: 0, max: 2, tickAmount: 2, labels: { formatter: f } });
+  assert.deepEqual(eixoInteiro(0, f), { min: 0, max: 1, tickAmount: 1, labels: { formatter: f } });
+  assert.deepEqual(eixoInteiro(undefined, f), { min: 0, max: 1, tickAmount: 1, labels: { formatter: f } });
+  assert.equal(eixoInteiro(3.2, f).max, 4);
+  assert.deepEqual(eixoInteiro(1500, f), { min: 0, forceNiceScale: true, labels: { formatter: f } });
+});
