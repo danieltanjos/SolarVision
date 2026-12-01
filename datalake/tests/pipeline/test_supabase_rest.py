@@ -71,3 +71,61 @@ def test_publicar_bi_grava_uma_linha_por_nome(pedidos):
     [pedido] = pedidos
     assert "bi_exportacoes?on_conflict=nome" in pedido.full_url
     assert json.loads(pedido.data) == [{"nome": "mapa_calor", "dados": {"cliques": []}, "gerado_em": "2026-11-24T10:00:00Z"}]
+
+
+CRED = ("https://x.supabase.co", "k")
+
+
+def test_enviar_grava_no_bucket_datalake_substituindo(pedidos):
+    sr.enviar(CRED, "landing/event_name=page_view/year=2026/month=12/day=01/app-1.jsonl", '{"a":"ã"}\n')
+    pedido = pedidos[0]
+    assert pedido.get_method() == "POST"
+    assert pedido.full_url == ("https://x.supabase.co/storage/v1/object/datalake/"
+                               "landing/event_name=page_view/year=2026/month=12/day=01/app-1.jsonl")
+    assert pedido.get_header("X-upsert") == "true"
+    assert pedido.get_header("Authorization") == "Bearer k"
+    assert pedido.data == '{"a":"ã"}\n'.encode("utf-8")
+
+
+def test_baixar_devolve_none_quando_o_objeto_nao_existe(monkeypatch):
+    import urllib.error
+
+    def abrir(pedido, timeout):
+        raise urllib.error.HTTPError(pedido.full_url, 400, "not_found", {}, None)
+
+    monkeypatch.setattr(sr, "abrir", abrir)
+    assert sr.baixar(CRED, "estado/coletor_ultimo_id") is None
+
+
+def test_baixar_nao_engole_outros_erros(monkeypatch):
+    import urllib.error
+
+    def abrir(pedido, timeout):
+        raise urllib.error.HTTPError(pedido.full_url, 403, "forbidden", {}, None)
+
+    monkeypatch.setattr(sr, "abrir", abrir)
+    with pytest.raises(urllib.error.HTTPError):
+        sr.baixar(CRED, "landing/x.jsonl")
+
+
+def test_listar_desce_pelas_pastas_e_pagina(monkeypatch):
+    monkeypatch.setattr(sr, "POR_PAGINA", 2)
+    arvore = {
+        "landing": [{"name": "event_name=a", "id": None}, {"name": "event_name=b", "id": None}],
+        "landing/event_name=a": [{"name": "1.jsonl", "id": "i1"}, {"name": "2.jsonl", "id": "i2"},
+                                 {"name": "3.jsonl", "id": "i3"}],
+        "landing/event_name=b": [{"name": "4.jsonl", "id": "i4"}],
+    }
+    pedidos = []
+
+    def abrir(pedido, timeout):
+        corpo = json.loads(pedido.data)
+        pedidos.append((corpo["prefix"], corpo["offset"]))
+        itens = arvore[corpo["prefix"]][corpo["offset"]:corpo["offset"] + corpo["limit"]]
+        return Resposta(json.dumps(itens).encode("utf-8"))
+
+    monkeypatch.setattr(sr, "abrir", abrir)
+    assert sr.listar(CRED, "landing/") == [
+        "landing/event_name=a/1.jsonl", "landing/event_name=a/2.jsonl", "landing/event_name=a/3.jsonl",
+        "landing/event_name=b/4.jsonl"]
+    assert ("landing/event_name=a", 2) in pedidos               # a segunda página da pasta com 3 arquivos

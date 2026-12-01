@@ -32,10 +32,17 @@ def test_evento_sem_nome_vai_para_a_particao_padrao_do_spark():
     assert list(arquivos)[0].startswith("landing/event_name=__HIVE_DEFAULT_PARTITION__/")
 
 
-def test_ultimo_id_comeca_do_zero_sem_estado(tmp_path):
-    assert ler_ultimo_id(tmp_path / "nao-existe") == 0
-    (tmp_path / "id").write_text("42\n", encoding="utf-8")
-    assert ler_ultimo_id(tmp_path / "id") == 42
+def test_ultimo_id_comeca_do_zero_sem_estado():
+    assert ler_ultimo_id(None) == 0
+    assert ler_ultimo_id("lixo") == 0
+    assert ler_ultimo_id("42\n") == 42
+
+
+def test_eventos_do_teste_de_ponta_a_ponta_nao_vao_para_a_landing():
+    arquivos = montar_arquivos([_linha(1, "e2e_teste", "2026-10-20T10:00:00Z"),
+                                _linha(2, "page_view", "2026-10-20T10:00:00Z")], AGORA)
+    assert list(arquivos) == ["landing/event_name=page_view/year=2026/month=10/day=20/app-20261020T210000.jsonl"]
+    assert montar_arquivos([_linha(1, "e2e_teste", "2026-10-20T10:00:00Z")], AGORA) == {}
 
 
 def test_sem_credenciais_para_com_mensagem(monkeypatch, capsys):
@@ -58,15 +65,33 @@ def _supabase_falso(monkeypatch, linhas):
 
 def test_apaga_do_supabase_so_depois_de_gravar_e_salvar_o_estado(monkeypatch, tmp_path):
     col, chamadas = _supabase_falso(monkeypatch, [_linha(7, "page_view", "2026-10-20T10:00:00Z")])
-    monkeypatch.setattr(col, "ESTADO", tmp_path / ".coletor" / "ultimo_id")
     assert main(["--saida-local", str(tmp_path / "saida")]) == 0
     assert chamadas == [("buscar", 0), ("apagar", 7)]
-    assert col.ESTADO.read_text(encoding="utf-8") == "7"
+    assert (tmp_path / "saida" / col.ESTADO).read_text(encoding="utf-8") == "7"
     assert list((tmp_path / "saida").rglob("app-*.jsonl"))
+
+
+def test_proxima_execucao_continua_do_estado_salvo(monkeypatch, tmp_path):
+    col, chamadas = _supabase_falso(monkeypatch, [])
+    (tmp_path / "estado").mkdir()
+    (tmp_path / col.ESTADO).write_text("41", encoding="utf-8")
+    assert main(["--saida-local", str(tmp_path)]) == 0
+    assert chamadas == [("buscar", 41), ("apagar", 41)]          # o que sobrou de uma execução interrompida
 
 
 def test_manter_nao_apaga_nada(monkeypatch, tmp_path):
     col, chamadas = _supabase_falso(monkeypatch, [_linha(7, "page_view", "2026-10-20T10:00:00Z")])
-    monkeypatch.setattr(col, "ESTADO", tmp_path / "ultimo_id")
     assert main(["--saida-local", str(tmp_path), "--manter"]) == 0
     assert chamadas == [("buscar", 0)]
+
+
+def test_sem_saida_local_grava_a_landing_e_o_estado_no_storage(monkeypatch):
+    col, chamadas = _supabase_falso(monkeypatch, [_linha(7, "page_view", "2026-10-20T10:00:00Z"),
+                                                  _linha(8, "e2e_teste", "2026-10-20T10:00:00Z")])
+    gravados = {}
+    monkeypatch.setattr(col, "baixar", lambda cred, chave: None)
+    monkeypatch.setattr(col, "enviar", lambda cred, chave, conteudo: gravados.__setitem__(chave, conteudo))
+    assert main([]) == 0
+    assert gravados.pop(col.ESTADO) == "8"
+    assert [c.split("/")[1] for c in gravados] == ["event_name=page_view"]
+    assert chamadas == [("buscar", 0), ("apagar", 8)]           # o evento do e2e sai da tabela também
