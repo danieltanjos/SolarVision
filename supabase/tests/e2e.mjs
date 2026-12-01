@@ -240,8 +240,14 @@ test("BI do datalake: ADMIN lê (com E2E_ADMIN_EMAIL e E2E_ADMIN_SENHA)", { skip
     { auth: { persistSession: false } });
   const login = await admin.auth.signInWithPassword({ email: process.env.E2E_ADMIN_EMAIL, password: process.env.E2E_ADMIN_SENHA });
   assert.ifError(login.error);
-  const { error } = await admin.from("bi_exportacoes").select("nome, gerado_em");
+  // a conta é mesmo ADMIN: sem isso, o select abaixo também passaria para um USER (que lê vazio, sem erro)
+  const perfil = await admin.from("usuarios").select("role").single();
+  assert.ifError(perfil.error);
+  assert.equal(perfil.data.role, "ADMIN");
+  const { data, error } = await admin.from("bi_exportacoes").select("nome, gerado_em");
   assert.ifError(error);
+  // o que existe aparece para o ADMIN: depois da primeira execução do datalake, 'bi' e 'mapa_calor'
+  assert.ok(data.every((linha) => ["bi", "mapa_calor"].includes(linha.nome)));
   await admin.auth.signOut();
 });
 
