@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import Chart from "react-apexcharts";
 import {
-  CORES_SERIES, TODOS, atividadeAtual, buscasSemResultado, carregarBi, duracao, funilComparado, horas, pct,
+  CORES_SERIES, TODOS, atividadeAtual, buscasSemResultado, carregarBi, duracao, eixoInteiro, funilComparado, horas, pct,
   recursosPorAdocao, retencaoPorCanal, situacaoQualidade
 } from "../lib/bi";
 import { getBiExportacao } from "../lib/api";
@@ -30,6 +30,16 @@ function Kpi({ titulo, icone, valor, children }) {
       <div className="sv-kpi-valor"><strong>{valor}</strong></div>
       <small>{children}</small>
     </div>
+  );
+}
+
+// O que o cartão mostra quando o datalake ainda não tem dado para ele (pouco uso real no período).
+function Vazio({ children }) {
+  return (
+    <p className="sv-muted mb-0">
+      <i className="bi bi-inbox me-1" />
+      {children}
+    </p>
   );
 }
 
@@ -80,7 +90,7 @@ function funilDuplo(linhas, topo) {
       plotOptions: { bar: { horizontal: true, borderRadius: 3, borderRadiusApplication: "end", barHeight: "76%" } },
       stroke: { show: true, width: 2, colors: ["transparent"] },
       dataLabels: { enabled: false },
-      xaxis: { categories: linhas.map((linha) => ETAPAS[linha.etapa] ?? linha.etapa), labels: { formatter: (v) => numero(v) } },
+      xaxis: { categories: linhas.map((linha) => ETAPAS[linha.etapa] ?? linha.etapa), ...eixoInteiro(topo, (v) => numero(v)) },
       grid: EIXOS,
       tooltip: { shared: true, intersect: false, y: { formatter: formato } },
       legend: { show: true, position: "top", horizontalAlign: "left" }
@@ -102,7 +112,7 @@ function atividadeLinhas(dias) {
       stroke: { width: 2, curve: "straight" },
       markers: { size: 0, hover: { size: 5 } },
       xaxis: { categories: dias.map((dia) => dia.data.slice(5).split("-").reverse().join("/")), tickAmount: 7, labels: { rotate: 0 } },
-      yaxis: { labels: { formatter: (v) => numero(v) } },
+      yaxis: eixoInteiro(Math.max(0, ...dias.map((dia) => dia.mau ?? 0)), (v) => numero(v)),
       grid: EIXOS,
       tooltip: { shared: true, intersect: false, y: { formatter: (v) => `${numero(v)} pessoas` } },
       legend: { show: true, position: "top", horizontalAlign: "left" }
@@ -135,7 +145,12 @@ export default function UsoPlataformaPage() {
   const atual = atividadeAtual(bi);
   const qualidade = situacaoQualidade(bi);
   const kpis = bi?.kpis ?? {};
-  const atividade = atividadeLinhas((bi?.atividade_diaria ?? []).filter((dia) => dia.data && dia.dia_completo !== false));
+  const diasFechados = (bi?.atividade_diaria ?? []).filter((dia) => dia.data && dia.dia_completo !== false);
+  const atividade = atividadeLinhas(diasFechados);
+  const semCadastro = !funil[0]?.qualquer_momento;
+  const canais = retencaoPorCanal(bi);
+  const telas = bi?.uso_telas ?? [];
+  const buscas = buscasSemResultado(bi);
   const modelo = bi?.metricas_modelo?.[0];
   const ativacaoPorCanal = (bi?.cadastro_para_ativacao ?? []).filter((linha) => linha.canal !== TODOS);
   const abandono = Object.fromEntries((bi?.taxa_abandono ?? []).map((linha) => [linha.canal, linha]));
@@ -197,8 +212,12 @@ export default function UsoPlataformaPage() {
           <div className="sv-relatorio-linha sv-relatorio-graficos">
             <Cartao titulo="Funil de ativação"
               descricao="Pessoas que criaram a conta e chegaram a cada etapa: em qualquer momento ou passando pelas anteriores, na ordem.">
-              <Chart options={funilGrafico.options} series={funilGrafico.series} type="bar" height={340} />
-              {vazamento ? (
+              {semCadastro ? (
+                <Vazio>Ninguém criou a conta no período: o funil começa no cadastro.</Vazio>
+              ) : (
+                <Chart options={funilGrafico.options} series={funilGrafico.series} type="bar" height={340} />
+              )}
+              {vazamento && !semCadastro ? (
                 <p className="sv-muted mb-0 mt-2">
                   <i className="bi bi-funnel me-1" />
                   Maior vazamento: <strong>{ETAPAS[vazamento.etapa] ?? vazamento.etapa}</strong>.
@@ -221,15 +240,23 @@ export default function UsoPlataformaPage() {
                   <div><dt>Recall</dt><dd>{pct(modelo.recall)}</dd></div>
                 </dl>
               ) : null}
-              <small className="sv-muted d-block mb-2">Taxa real de ativação por faixa de probabilidade (teste)</small>
-              <Chart options={propensaoGrafico.options} series={propensaoGrafico.series} type="bar" height={210} />
+              {faixas.length ? (
+                <>
+                  <small className="sv-muted d-block mb-2">Taxa real de ativação por faixa de probabilidade (teste)</small>
+                  <Chart options={propensaoGrafico.options} series={propensaoGrafico.series} type="bar" height={210} />
+                </>
+              ) : null}
             </Cartao>
           </div>
 
           <div className="sv-relatorio-linha sv-relatorio-graficos">
             <Cartao titulo="Pessoas ativas" descricao="Quem usou o SolarVision no dia, nos últimos 7 e nos últimos 28 dias (só dias já fechados).">
-              <Chart options={atividade.options} series={atividade.series} type="line" height={340} />
-              {atual && !atual.janela_completa ? (
+              {diasFechados.length ? (
+                <Chart options={atividade.options} series={atividade.series} type="line" height={340} />
+              ) : (
+                <Vazio>Ainda não há dia fechado no período: a contagem começa amanhã.</Vazio>
+              )}
+              {diasFechados.length > 0 && atual && !atual.janela_completa ? (
                 <small className="sv-muted">O período ainda não fecha 28 dias: o MAU está subestimado.</small>
               ) : null}
             </Cartao>
@@ -253,13 +280,14 @@ export default function UsoPlataformaPage() {
 
           <div className="sv-relatorio-linha">
             <Cartao titulo="Aquisição por canal" descricao="Ativação, retenção e abandono de quem criou a conta.">
+              {canais.length ? (
               <div className="table-responsive">
                 <table className="table sv-table mb-0">
                   <thead>
                     <tr><th>Canal</th><th>Novos</th><th>Ativação</th><th>D1</th><th>D7</th><th>D14</th><th>Abandono</th></tr>
                   </thead>
                   <tbody>
-                    {retencaoPorCanal(bi).map((linha) => {
+                    {canais.map((linha) => {
                       const ativacao = ativacaoPorCanal.find((a) => a.canal === linha.canal)
                         ?? (linha.canal === TODOS ? { pessoas: kpis.novos_usuarios, taxa_ativacao: kpis.taxa_ativacao } : {});
                       return (
@@ -277,13 +305,17 @@ export default function UsoPlataformaPage() {
                   </tbody>
                 </table>
               </div>
+              ) : (
+                <Vazio>Ninguém criou a conta no período.</Vazio>
+              )}
             </Cartao>
           </div>
 
           <div className="sv-relatorio-linha">
             <Cartao titulo="Uso das telas" descricao="Visualizações, tempo médio e rolagem média.">
+              {telas.length ? null : <Vazio>Nenhuma tela visitada no período.</Vazio>}
               <ul className="sv-itens">
-                {(bi.uso_telas ?? []).map((tela) => (
+                {telas.map((tela) => (
                   <li key={tela.pagina}>
                     <div><span>{tela.pagina}</span><small>{duracao(tela.tempo_medio_seg)} · rolagem {numero(tela.scroll_medio)}%</small></div>
                     <strong>{numero(tela.visualizacoes)}</strong>
@@ -292,8 +324,9 @@ export default function UsoPlataformaPage() {
               </ul>
             </Cartao>
             <Cartao titulo="Buscas sem resultado" descricao="O que se procura no seletor de usinas e não existe.">
+              {buscas.length ? null : <Vazio>Nenhuma busca sem resultado no período.</Vazio>}
               <ul className="sv-itens">
-                {buscasSemResultado(bi).map((busca) => (
+                {buscas.map((busca) => (
                   <li key={busca.termo}>
                     <div><span>{busca.termo}</span><small>{numero(busca.pessoas)} pessoas</small></div>
                     <span className="sv-badge sv-badge-warning">{numero(busca.buscas_sem_resultado)}</span>
