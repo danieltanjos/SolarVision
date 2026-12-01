@@ -171,8 +171,9 @@ export default function UsoPlataformaPage() {
           <i className="bi bi-database-x" />
           <p>O datalake ainda não exportou o BI.</p>
           <span>
-            Em <code>datalake/</code>, com a chave guardada pelo <code>segredo.ps1</code> (veja o <code>SETUP.md</code>):
-            {" "}<code>.\segredo.ps1 run --rm app python pipeline/rodar_tudo.py</code> publica o BI no Supabase.
+            O workflow <strong>Datalake de uso</strong> do GitHub Actions publica o BI todo dia às 06h30, a partir
+            do uso real coletado. Para gerar agora, rode-o pela aba Actions do repositório (veja o{" "}
+            <code>datalake/SETUP.md</code>).
           </span>
         </section>
       ) : (
