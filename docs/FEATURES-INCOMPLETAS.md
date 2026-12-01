@@ -81,9 +81,10 @@ Lista de funcionalidades que estão **referenciadas/parcialmente implementadas**
 - **Ranking:** a anomalia só existe em grupo com 2+ placas e usa limiar fixo (10 p.p. abaixo da mediana); sem leituras, o desempenho reflete só a sujeira simulada.
 - **Onde:** `supabase/migrations/20261008110000_sujeira_chuva_financeiro.sql`, `20261008120000_historico_previsao.sql`, `20261008130000_leituras_reais.sql`.
 
-### 13. Previsão de energia por ML (parcial)
+### 13. Previsão de energia por ML
 - **Estado atual:** o workflow `previsao_energia` do datalake treina um GBT do Spark ML que corrige a física dia a dia e publica a semana em `previsoes_ml`; o card de previsão mostra o valor do modelo com a faixa P10-P90 ([PREVISAO_ENERGIA.md](../datalake/docs/PREVISAO_ENERGIA.md)).
-- **Agendada no GitHub Actions:** `.github/workflows/previsao-energia.yml` roda o datalake todo dia às 06h de Brasília (secret `SUPABASE_SERVICE_KEY`). Cada execução cobre os próximos 7 dias; se o job falhar por uma semana, o card volta à física. Só começa a publicar depois que a migration `previsoes_ml` chegar ao banco.
+- **Agendada no GitHub Actions:** `.github/workflows/previsao-energia.yml` roda o datalake todo dia às 06h de Brasília (secret `SUPABASE_SERVICE_KEY`). Cada execução cobre os próximos 7 dias; se o job falhar por uma semana, o card volta à física. Em produção desde a v1.1.
+- **O datalake de uso também é agendado:** `.github/workflows/datalake-uso.yml`, às 06h30, com a landing no Storage do Supabase. O BI só aparece depois que houver uso real coletado.
 - **Duas preparações do mesmo dado:** o modelo de déficit (`ml/comum.py`, pandas) e o da previsão (`gerador/importar_ufsc.py` e `silver_energia`, Spark) leem o CSV da UFSC e o clima histórico cada um do seu jeito. Unificar numa etapa do datalake, que também publicaria a `modelo_deficit` sem precisar de migration a cada treino.
 - **Clima do treino ≠ clima da previsão** e **um sistema só de referência**, como no modelo de déficit.
 - **Onde:** `datalake/workflows/previsao_energia.json`, `datalake/pipeline/gold_previsao_energia.py`, `supabase/migrations/20261125090200_previsoes_ml.sql`, `frontend/src/components/PrevisaoSemana.jsx`.
@@ -93,7 +94,7 @@ Lista de funcionalidades que estão **referenciadas/parcialmente implementadas**
 ## Baixa prioridade (polimento)
 
 ### 11. Testes ausentes
-- **Estado atual:** 54 testes de utilitários do frontend (`node --test`) e 10 testes de ponta a ponta de `lib/api.js` contra o Supabase (`supabase/tests/e2e.mjs`: RLS por dono, cadastros, edição/exclusão, recarga do clima, carga pelo pg_cron, valores do período, recomendação, leituras importadas, ranking, média de 5 anos, acerto da previsão, alertas e preferências do usuário).
+- **Estado atual:** 101 testes de utilitários do frontend (`node --test`), os testes do datalake em pytest (no Docker) e 13 testes de ponta a ponta de `lib/api.js` contra o Supabase (`supabase/tests/e2e.mjs`: RLS por dono, cadastros, edição/exclusão, recarga do clima, carga pelo pg_cron, valores do período, recomendação, leituras importadas, ranking, média de 5 anos, acerto da previsão, alertas e preferências do usuário, déficit, rastreamento de uso e BI). O do BI lido pelo ADMIN só roda com os secrets `E2E_ADMIN_EMAIL` e `E2E_ADMIN_SENHA`.
 - **Falta:** testes das telas (ex.: Playwright contra a URL de QA) e testes isolados do banco (ex.: pgTAP).
 
 Polimentos resolvidos: o status do grupo na Home usa o selo (`StatusBadge`, desde o redesign) e a placa do formulário de limpeza volta ao vazio depois de salvar (rodada de análises).
@@ -115,7 +116,7 @@ Polimentos resolvidos: o status do grupo na Home usa o selo (`StatusBadge`, desd
 | 9 | "Meu perfil" x "Configurações" | Média | Front | Resolvido |
 | 10 | Loading + feedback de sucesso | Média | Front | Resolvido |
 | 12 | Limitações das análises (chuva, histórico, acerto) | Média | Banco | Pendente |
-| 13 | Previsão de energia por ML | Média | Datalake + Banco + Front | Parcial (agendada; falta a migration) |
+| 13 | Previsão de energia por ML | Média | Datalake + Banco + Front | Resolvido (falta calibrar por placa) |
 | 11 | Testes ausentes | Baixa | Front + Banco | Pendente |
 
 ## Resolvidos na rodada de análises (`feat/analises`)

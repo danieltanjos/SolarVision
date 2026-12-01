@@ -10,7 +10,7 @@ Documento de arquitetura do SolarVision. Trata da estrutura do sistema, da segur
 
 ## 1. Visão geral
 
-SolarVision é uma SPA React hospedada na **Vercel** que usa o **Supabase** como backend completo. Não existe servidor de aplicação próprio: a regra de acesso fica no banco (RLS) e as agregações em funções SQL.
+SolarVision é uma SPA React hospedada na **Vercel** que usa o **Supabase** como backend completo. Não existe servidor de aplicação próprio: a regra de acesso fica no banco (RLS) e as agregações em funções SQL. O que é pesado demais para o banco (o datalake em PySpark e os modelos de ML) roda em lote no **GitHub Actions**, lê do Supabase e devolve o resultado em tabelas que o app lê.
 
 ```mermaid
 flowchart LR
@@ -26,6 +26,11 @@ flowchart LR
         gql["pg_graphql<br/>/graphql/v1"]
         db[("PostgreSQL<br/>tabelas + RLS")]
         cron["pg_cron"]
+        storage[("Storage<br/>bucket datalake")]
+    end
+
+    subgraph gh["GitHub Actions (todo dia)"]
+        lake["datalake/ em Docker<br/>PySpark + Spark ML"]
     end
 
     meteo["Open-Meteo<br/>archive + forecast API"]
@@ -38,6 +43,9 @@ flowchart LR
     auth -.->|trigger criar_perfil_usuario| db
     cron -->|sincronizar_clima a cada minuto<br/>guardar_previsao às 21:00| db
     db -->|extensão http| meteo
+    db -->|eventos, placas, clima, leituras| lake
+    lake <-->|landing de uso| storage
+    lake -->|BI, mapa de calor, previsões| db
 ```
 
 | Componente | Responsabilidade |
@@ -49,6 +57,8 @@ flowchart LR
 | pg_cron + extensão `http` | Job `sincronizar-clima`, a cada minuto: busca o clima e a chuva das placas no Open-Meteo (seção 5); job `guardar-previsao`, às 21:00 de São Paulo: guarda a previsão de amanhã para medir o acerto; job `gerar-alertas`, às 07:00 de São Paulo: grava os alertas do dia (`gerar_alertas()`) |
 | pg_graphql (`/graphql/v1`) | GraphQL nativo do Supabase sobre as mesmas tabelas (substitui o Spring GraphQL) |
 | Open-Meteo | API externa de clima, gratuita e sem chave: histórico (reanálise) e previsão por hora |
+| Storage (`/storage/v1`) | Bucket privado `datalake`: a landing dos eventos de uso, o dado bruto do datalake (só a service key lê e grava) |
+| GitHub Actions | Além do CI, os jobs diários do datalake: **Previsão de energia** (`previsao-energia.yml`) e **Datalake de uso** (`datalake-uso.yml`), com a service key no secret `SUPABASE_SERVICE_KEY` (seção 8) |
 
 ### Preparação do ambiente
 
@@ -243,26 +253,32 @@ flowchart LR
     subgraph prod["Produção"]
         spa["SPA<br/>lib/tracking.js"] -->|insert em lotes| tab[("eventos_coletados<br/>só insert")]
     end
-    subgraph local["datalake/ (Docker, em lote)"]
-        col["coletor/coletar_supabase.py<br/>(service key)"] --> land[("landing<br/>floci S3")]
-        ger["gerador/ (sintético)"] --> land
-        land --> bronze["Bronze"] --> silver["Silver"] --> gold["15 Golds + Spark ML"]
+    subgraph lake["datalake/ (Docker; todo dia no GitHub Actions)"]
+        col["coletor/coletar_supabase.py<br/>(service key)"]
+        baixa["coletor/baixar_landing.py"] --> land[("landing<br/>S3 local (floci)")]
+        ger["gerador/ (sintético, só local)"] --> land
+        land --> bronze["Bronze"] --> silver["Silver"] --> gold["Golds + Spark ML"]
         gold --> exp["exportar_bi.py<br/>exportar_mapa_calor.py"]
     end
     tab --> col
-    exp -->|frontend/public/bi| painel["/app/uso e mapa de calor<br/>(ADMIN)"]
+    col -->|landing/ app-*.jsonl| sto[("Storage do Supabase<br/>bucket datalake")]
+    sto --> baixa
+    exp -->|bi_exportacoes| painel["/app/uso e mapa de calor<br/>(ADMIN)"]
 ```
 
 | Peça | Onde | Papel |
 |---|---|---|
 | Tracker | `frontend/src/lib/tracking.js`, `components/RastreadorDeTelas.jsx` | `page_view`, scroll, cliques com `data-heat` e os eventos de cada tela; `user_id` pseudonimizado (hash); fila enviada a cada 5 s; opt-out |
 | Tabela coletora | `supabase/migrations/20261125090000_coletor_eventos.sql` | `eventos_coletados` (jsonb): insert para `anon` e `authenticated`, sem select; `usuarios.rastreamento` (opt-out) |
-| Coletor | `datalake/coletor/coletar_supabase.py` | Lê os eventos novos com a service key e grava na landing no layout do contrato |
+| Coletor | `datalake/coletor/coletar_supabase.py` | Lê os eventos novos com a service key, grava a landing no Storage (bucket `datalake`) no layout do contrato e só então os apaga da tabela |
+| Landing local | `datalake/coletor/baixar_landing.py` | Traz do Storage para o S3 local o que ainda não está lá, antes do pipeline |
+| Agendamento | `.github/workflows/datalake-uso.yml` | Todo dia às 06h30 de Brasília: coleta, baixa a landing, roda o medalhão do zero e publica em `bi_exportacoes` |
 | Datalake | `datalake/pipeline/` | Bronze (proveniência), Silver (dedup, validação com motivo, sessões, identity stitching, itens), Golds de funil, engajamento, aquisição/retenção, ML e mapa de calor |
 | Console | `datalake/explorador/` | S3, catálogo, jobs, workflows e SQL sobre a Gold (http://localhost:8501) |
 | Painel | `frontend/src/pages/UsoPlataformaPage.jsx`, `components/MapaCalor.jsx` | KPIs, funil, retenção por canal, uso das telas, buscas sem resultado, modelo e segmentos; manchas de calor sobre a tela |
 
 Decisões:
 - **O banco não valida o conteúdo do evento.** Só barra o que não é evento ou passa de 8 KB; validar é trabalho da Silver, que separa o inválido com motivo.
-- **Só agregados saem do datalake.** O `bi.js` não tem linha por pessoa nem por sessão, e os arquivos ficam fora do git.
+- **Só agregados saem do datalake.** O BI e o mapa de calor não têm linha por pessoa nem por sessão.
+- **O Storage guarda só o bruto.** Bronze, Silver e Gold se refazem da landing a cada execução, então o Spark trabalha no S3 local, que é rápido, e o Storage do plano gratuito (1 GB) só recebe arquivos pequenos de JSON Lines.
 - **O pipeline não importa o gerador.** Os dois compartilham só o contrato, como no projeto-modelo.
