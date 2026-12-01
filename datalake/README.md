@@ -19,7 +19,7 @@ flowchart LR
 | --- | --- |
 | [`docs/`](docs/ENUNCIADO.md) | o [enunciado](docs/ENUNCIADO.md) adaptado, o [contrato do evento](docs/CONTRATO_EVENTO.md) e a [previsão de energia](docs/PREVISAO_ENERGIA.md) |
 | [`gerador/`](gerador/README.md) | simula semanas de uso do SolarVision (com defeitos) e importa o JSONL exportado pelo app |
-| `coletor/` | leva os eventos reais da tabela `eventos_coletados` do Supabase para a landing (e apaga de lá o que levou), e as placas, o clima e as leituras para a landing de energia |
+| `coletor/` | leva os eventos reais da tabela `eventos_coletados` para a landing no Storage do Supabase (e apaga da tabela o que levou), traz essa landing para o S3 local, e leva as placas, o clima e as leituras para a landing de energia |
 | [`pipeline/`](pipeline/README.md) | os jobs PySpark: Bronze, Silver, as Golds, as exportações para o app e o script de sequência |
 | [`workflows/`](workflows/README.md) | as etapas numeradas do medalhão (`01_bronze_eventos` … `10_exportar_mapa_calor`) e o workflow `medalhao.json` |
 | [`explorador/`](explorador/README.md) | console de estudo (S3, Glue, Athena) em http://localhost:8501: ver o bucket, rodar jobs e fazer consultas SQL sobre a Gold |
@@ -37,3 +37,5 @@ A entrega do projeto final da disciplina (as evidências por job no formato do p
 3. Rode o datalake inteiro: `docker compose run --rm app python pipeline/rodar_tudo.py`.
 4. Abra o console: `docker compose up -d explorador` e http://localhost:8501.
 5. No app (`frontend`, `npm run dev`), entre como ADMIN e abra **Uso da plataforma** e o botão **Mapa de calor**.
+
+Em produção, quem roda é o GitHub Actions: todo dia, o workflow **Datalake de uso** coleta o uso real para o Storage do Supabase, refaz o medalhão a partir dele e publica o BI; o **Previsão de energia** faz o mesmo com a geração. Os passos manuais estão no [SETUP.md](SETUP.md#o-uso-real-landing-no-storage-do-supabase).

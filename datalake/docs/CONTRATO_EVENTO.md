@@ -27,6 +27,7 @@ s3://solarvision-datalake/landing/event_name=<nome>/year=AAAA/month=MM/day=DD/<o
 
 - Separados pelo **nome do evento** e pelo **dia de coleta** (UTC).
 - `<origem>`: `coletor` (gerador sintético), `app` (eventos reais vindos da tabela `eventos_coletados` pelo `coletor/coletar_supabase.py`) ou `site` (JSONL exportado pelo painel de desenvolvedor do app e subido com `gerador/importar_site.py`).
+- Os arquivos `app-` têm uma cópia permanente, com a mesma chave, no bucket privado `datalake` do Storage do Supabase; o `coletor/baixar_landing.py` os traz para o S3 antes do pipeline.
 - Evento sem `event_name` vai para `event_name=__HIVE_DEFAULT_PARTITION__`.
 - Cada arquivo é JSON Lines: um evento por linha.
 
