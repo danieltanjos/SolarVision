@@ -138,3 +138,15 @@ export function situacaoQualidade(bi) {
   const alertas = regras.filter((r) => !r.ok && !r.bloqueante);
   return { executado_em: regras[0].executado_em, regras, falhas, alertas, ok: falhas.length === 0 };
 }
+
+// Eixo de contagem de pessoas a partir de 0. Até 5, uma marca por inteiro (sem 0,5 arredondado para "1, 1, 2");
+// acima disso, a escala do ApexCharts, que já fica em números redondos.
+export function eixoInteiro(maximo, formatter) {
+  const topo = Math.max(1, Math.ceil(Number(maximo) || 0));
+  const pequeno = topo <= 5;
+  return {
+    min: 0,
+    ...(pequeno ? { max: topo, tickAmount: topo } : { forceNiceScale: true }),
+    labels: { formatter }
+  };
+}
