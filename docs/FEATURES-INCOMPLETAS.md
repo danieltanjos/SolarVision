@@ -42,7 +42,7 @@ Lista de funcionalidades que estão **referenciadas/parcialmente implementadas**
   - sem fuso no arquivo, o horário é São Paulo com UTC−3 fixo (sem horário de verão);
   - com leituras, a "perda por sujeira" do período (estimado − real em `dashboard_financeiro`) passa a incluir toda a diferença entre o modelo e o medido (PR, sombra, defeito), não só a sujeira.
 - **Onde:** dispositivo/integração externa, `supabase/migrations/20261008130000_leituras_reais.sql`, `frontend/src/lib/leituras.js`.
-- **Ver:** [PREDICAO-E-SENSORES.md](PREDICAO-E-SENSORES.md) (o que cada fabricante e cada camada de dado permite afirmar, célula de referência caseira com ESP32 e ingestão por token de estação).
+- **Ver:** [INTEGRACAO-LEITURAS.md](INTEGRACAO-LEITURAS.md) (microinversores lidos por SunSpec Modbus e o contrato v1 de amostras, que resolve o fuso e o intervalo das limitações acima, porque a energia sai dos acumuladores) e [PREDICAO-E-SENSORES.md](PREDICAO-E-SENSORES.md) (o que cada fabricante e cada camada de dado permite afirmar, célula de referência caseira com ESP32 e ingestão por token de estação).
 
 ---
 
