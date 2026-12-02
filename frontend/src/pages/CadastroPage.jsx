@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import ConfirmarExclusao, { AcoesLinha } from "../components/ConfirmarExclusao";
+import Gateways from "../components/Gateways";
 import StatusBadge from "../components/StatusBadge";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -232,7 +233,7 @@ export default function CadastroPage() {
       <header className="sv-page-head">
         <div>
           <h1>Cadastro</h1>
-          <p>Grupos solares (usinas) e as placas de cada um.</p>
+          <p>Grupos solares (usinas), as placas de cada um e os gateways que medem a geração.</p>
         </div>
       </header>
 
@@ -566,6 +567,8 @@ export default function CadastroPage() {
           </div>
         )}
       </section>
+
+      {carregando ? null : <Gateways groups={groups} panels={panels} />}
     </div>
   );
 }

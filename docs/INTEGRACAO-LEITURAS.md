@@ -2,7 +2,7 @@
 
 Como a geração medida de cada módulo chega ao SolarVision sem CSV. O foco é o **microinversor**, que já mede módulo a módulo, lido pelo padrão aberto **SunSpec Modbus**. Hoje a geração medida entra só pela importação de CSV (item 5 de [FEATURES-INCOMPLETAS.md](FEATURES-INCOMPLETAS.md)).
 
-> Schema do contrato: [contrato/leituras-v1.schema.json](contrato/leituras-v1.schema.json) · Gateway e simulador: [gateway/](../gateway/README.md) · Sensores de irradiância e estação: [PREDICAO-E-SENSORES.md](PREDICAO-E-SENSORES.md)
+> Schema do contrato: [contrato/leituras-v1.schema.json](contrato/leituras-v1.schema.json) · Gateway e simulador: [gateway/](../gateway/README.md) · Ingestão: [migrations `20261202120000` a `20261202120200`](../supabase/migrations/) e [teste](../supabase/tests/ingestao.sql) · Sensores de irradiância e estação: [PREDICAO-E-SENSORES.md](PREDICAO-E-SENSORES.md)
 
 ---
 
@@ -100,10 +100,11 @@ Um programa em Python no Raspberry Pi, sobre o **pysunspec2** (a biblioteca da S
 ```toml
 [solarvision]
 url = "https://skfguameoeklepcjnqth.supabase.co"
+apikey = "sb_publishable_..." # a publishable key (pública)
 token = "svg_..."            # token do gateway, criado no app (seção 6.5)
 
 [[fonte]]
-endereco = "192.168.0.50"     # DTU ou ECU
+host = "192.168.0.50"         # DTU ou ECU
 porta = 502
 unidades = "descobrir"        # ou uma lista: [1, 2, 3]
 ```
@@ -211,7 +212,7 @@ Os registradores `ID`, `L` e `Pad` de cada modelo não vão no JSON: a chave do 
 5. **Distribuição nas horas:** com Δt de até 1 h, a energia é dividida proporcionalmente ao tempo em cada hora. Com Δt maior (gateway sem internet que reenviou atrasado só a última amostra), é dividida **na proporção do estimado físico** de cada hora (`geracao_horaria.estimada_wh`), que é a melhor curva que o SolarVision tem.
 6. **DC para AC:** o `DCWH` do 160 é energia **antes** do microinversor, e o estimado do SolarVision é energia entregue (o PR já inclui a perda do inversor). Quando o mesmo microinversor tem `WH` (AC) e `DCWH` (DC), a energia de cada porta é convertida pela eficiência medida no intervalo: `E_porta × ΔWH ÷ ΣΔDCWH`. Sem o `WH`, usa 0,96.
 7. **Sem acumulador** (`DCWH` e `WH` nulos): energia = potência média de duas amostras novas × Δt, marcada como **estimada pela potência**, menos precisa.
-8. **Estado:** `St`/`DCSt` 7 (FAULT) com sol, ou qualquer bit de `Evt1`/`DCEvt` ligado, vira alerta de falha no app; 5 (THROTTLED) é marcado como limitação de potência (a perda não é da placa). Nada disso é descartado: o dado guarda o bruto e o app decodifica pelos nomes da seção 3.3.
+8. **Estado:** `St`/`DCSt` e `Evt1`/`DCEvt` ficam gravados em cada intervalo e no canal (a tela mostra o estado de cada porta pelos nomes da seção 3.3). Por enquanto não viram alerta próprio: a falha e a queda de geração já aparecem pelo alerta de déficit, que passa a usar o medido. Próximo passo: 7 (FAULT) com sol, ou um bit de `Evt1`/`DCEvt` ligado, vira alerta de falha, e 5 (THROTTLED) marca limitação de potência (a perda não é da placa).
 
 ### 6.4 Resposta
 
@@ -232,8 +233,11 @@ O lote é processado amostra por amostra: uma amostra rejeitada não derruba as 
 | `MUITO_ANTIGA` | `lido_em` mais de 30 dias atrás (mais que o buffer do gateway) |
 | `SEM_SN` | modelo 1 sem `SN` |
 | `SEM_INVERSOR` | nenhum dos modelos 101, 102, 103, 111, 112 ou 113 |
+| `FORA_DO_CONTRATO` | `lido_em` sem fuso ou inválido, ou um campo usado com tipo errado (porta sem `ID`, `unidade` não numérica) |
 
-Erro no lote inteiro (versão desconhecida, token inválido, JSON fora do schema) volta como erro HTTP (400 ou 401), sem gravar nada.
+- `aceitas`: amostras novas gravadas; `repetidas`: as que o DTU ainda não tinha renovado (item 3 da seção 6.3) mais as que já tinham chegado (reenvio da fila, que não duplica nada).
+- Erro no lote inteiro volta como erro HTTP, sem gravar nada: token ausente, errado ou trocado (**401**); versão diferente de 1.x, `gateway.id` diferente do nome do gateway do token, ou lote sem 1 a 500 amostras (**400**).
+- O servidor confere o que usa (acima); a validação completa contra o JSON Schema fica nos testes do gateway, que é quem monta o lote.
 
 ### 6.5 Autenticação
 
@@ -243,9 +247,9 @@ Erro no lote inteiro (versão desconhecida, token inválido, JSON fora do schema
 
 ---
 
-## 7. Banco (proposto, não migrado)
+## 7. Banco
 
-Documentado para orientar a implementação; **não há migration ainda**.
+Migrations [`20261202120000_gateways_e_canais`](../supabase/migrations/20261202120000_gateways_e_canais.sql), [`20261202120100_ingerir_leituras`](../supabase/migrations/20261202120100_ingerir_leituras.sql) e [`20261202120200_geracao_horaria_medida`](../supabase/migrations/20261202120200_geracao_horaria_medida.sql).
 
 ```mermaid
 erDiagram
@@ -260,13 +264,15 @@ erDiagram
         bigint grupo_id FK
         varchar nome "gateway.id"
         text token_hash "sha256 do svg_..."
-        timestamptz ultima_amostra
         varchar software
+        timestamptz ultima_amostra
+        timestamptz ultimo_envio
     }
     amostras_sunspec {
         bigint gateway_id PK
         varchar sn PK "modelo 1"
         timestamptz lido_em PK
+        smallint unidade
         jsonb modelos "o JSON da amostra, bruto"
         boolean repetida
     }
@@ -279,21 +285,33 @@ erDiagram
         varchar fabricante "Mn"
         varchar modelo "Md"
         bigint placa_id FK "null = sem vínculo"
+        timestamptz ultima_leitura
+        smallint ultimo_estado "St/DCSt"
     }
     leituras_medidas {
         bigint canal_id PK
         timestamptz inicio PK
-        int intervalo_s
-        real energia_wh "AC, já convertida"
+        timestamptz fim
+        timestamptz hora "gerada: a hora do pedaço"
+        float energia_wh "AC, já convertida"
         varchar metodo "ACUMULADOR | POTENCIA"
         smallint estado "St/DCSt"
         bigint eventos "Evt1/DCEvt"
     }
 ```
 
+| Função | Quem chama | O que faz |
+|---|---|---|
+| `criar_gateway(grupo, nome)` | o dono, pela tela Cadastro > Leitura automática | Cria o gateway e devolve o token `svg_...` **uma vez só**; o banco guarda o SHA-256 |
+| `novo_token_gateway(gateway)` | o dono | Troca o token: o antigo para de valer na hora; canais e leituras ficam |
+| `ingerir_leituras(lote)` | o gateway (papel `anon` + `x-sv-token`) | Seção 6.4: confere o token, grava as amostras brutas, cria os canais novos e recalcula a energia dos equipamentos que receberam amostras |
+| `processar_amostras` e `recalcular_leituras` | só a ingestão e o vínculo de canal | Marcam as repetidas e transformam cada par de amostras novas em energia (seção 6.3) |
+
 - **`amostras_sunspec` guarda o bruto** como chegou. Se uma regra da seção 6.3 mudar, a energia é recalculada a partir dele, como a Bronze do datalake.
-- **`leituras_medidas` é o resultado** (seção 6.3), por canal e intervalo. A `geracao_horaria` passa a somar as `leituras_medidas` das placas por hora, com prioridade sobre o CSV (`leituras_energia`) quando houver as duas.
-- **RLS:** tudo herda o acesso pelo grupo, como `clima_horario`. O dono lê e vincula canais; a escrita de amostras é só pela função de ingestão.
+- **`leituras_medidas` é o resultado:** cada intervalo entre duas amostras novas vira um pedaço por hora tocada (nunca atravessa a virada da hora). Amostra atrasada recalcula só o trecho entre as amostras vizinhas; ligar um canal a uma placa recalcula o equipamento inteiro (o limite de reinício usa o Wp da placa, e o intervalo longo usa o estimado dela).
+- **`geracao_horaria`:** nas horas encerradas, o real passa a ser, nesta ordem, a soma das `leituras_medidas` dos canais da placa, o CSV (`leituras_energia`) e o simulado. Hora coberta só em parte (o gateway começou no meio dela, ou um intervalo foi descartado por reinício) completa o resto com o simulado, na proporção do tempo. Como o `real_medido` fica verdadeiro, o Monitoramento, o relatório, o ranking e o alerta de déficit passam a usar o medido sem mudança.
+- **RLS:** tudo herda o acesso pelo grupo, como `clima_horario`. O dono lê (o `token_hash` não, por grant de coluna), exclui o gateway e liga cada canal a uma placa do **mesmo grupo** (trigger); amostras e leituras só a ingestão grava.
+- **Desempenho:** a `geracao_horaria` junta `leituras_medidas` por `hora` (igualdade, coluna gerada e indexada). Com a RLS, só comparações *leakproof* entram no índice, e `inicio < hora + 1 h` faria cada hora varrer o resto da tabela. Num ano de leituras a cada 5 min em 4 canais, a consulta de um ano do grupo leva ~0,4 s.
 - **Volume:** uma amostra por microinversor a cada 5 min dá ~105 mil por ano. Para muitas usinas, guardar o bruto por 90 dias e só o resultado depois.
 
 ---
@@ -304,7 +322,7 @@ erDiagram
 |---|---|---|
 | **1. Simulador SunSpec** (feito) | [gateway/simulador/](../gateway/simulador/): servidor Modbus TCP que imita um DTU com microinversores de 4 portas (modelos 1, 101 e 160, codificados pelo pysunspec2), com curva de sol, acumuladores, virada do `acc32` e uma porta sombreada | O `pysunspec2` descobre e lê o simulador como leria um equipamento real ([testes](../gateway/tests/test_simulador.py)) |
 | **2. Gateway** (feito) | [gateway/sv_gateway/](../gateway/sv_gateway/): o programa da seção 4: descoberta, leitura, montagem do contrato e fila offline. Uso em [gateway/README.md](../gateway/README.md) | Testes contra o simulador; os lotes gerados passam no schema, com e sem o modelo 160 e em cadeia |
-| **3. Ingestão** | Migration da seção 7, `ingerir_leituras` com a seção 6.3, `geracao_horaria` lendo `leituras_medidas` e a tela de gateway e vínculo de canais | Testes da função com acumulador virando, amostra repetida, reinício e atraso; e2e enviando um lote |
+| **3. Ingestão** (feito) | A seção 7: `ingerir_leituras` com a seção 6.3, `geracao_horaria` lendo `leituras_medidas` e a tela de gateway e vínculo de canais (Cadastro > Leitura automática) | [supabase/tests/ingestao.sql](../supabase/tests/ingestao.sql) (acumulador virando, amostra repetida, reenvio, reinício, atraso, intervalo longo, RLS e token), no job `banco` do CI; o e2e envia um lote ao Supabase real |
 | **4. Equipamento real** | Um DTU Hoymiles ou uma ECU APsystems na bancada ou numa instalação | Energia do dia batendo com o app do fabricante |
 
 ---

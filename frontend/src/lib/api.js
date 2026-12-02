@@ -6,6 +6,9 @@ const env = import.meta.env ?? process.env;
 
 export const supabase = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY);
 
+// Valores públicos (já vão no JavaScript do site), mostrados no gateway.toml de um gateway novo.
+export const SUPABASE_PUBLICO = { url: env.VITE_SUPABASE_URL, apikey: env.VITE_SUPABASE_PUBLISHABLE_KEY };
+
 // Devolve os dados da consulta ou lança o erro do Supabase.
 async function unwrap(query) {
   const { data, error } = await query;
@@ -187,6 +190,41 @@ export function salvarLeituras(placaId, leituras) {
       { onConflict: "placa_id,data_hora" }
     )
   );
+}
+
+// Gateways dos grupos visíveis, com os canais (portas de microinversor) de cada um. O hash do token nunca sai do banco.
+// Sem as tabelas (migration ainda não aplicada), devolve null e a seção não aparece.
+export async function listGateways() {
+  const { data, error } = await supabase
+    .from("gateways")
+    .select(
+      "id, nome, grupoId:grupo_id, software, ultimaAmostra:ultima_amostra, ultimoEnvio:ultimo_envio, criadoEm:criado_em, " +
+        "canais(id, sn, porta, idStr:id_str, fabricante, modelo, placaId:placa_id, ultimaLeitura:ultima_leitura, ultimoEstado:ultimo_estado)"
+    )
+    .order("id");
+  if (error?.code === "42P01" || error?.code === "PGRST205") return null;
+  if (error) throw error;
+  return data;
+}
+
+// Cria o gateway do grupo e devolve o token 'svg_...': ele aparece uma vez só (o banco guarda o hash).
+export function criarGateway(grupoId, nome) {
+  return unwrap(supabase.rpc("criar_gateway", { grupo: grupoId, nome }));
+}
+
+// Troca o token (perdido ou vazado): o antigo para de valer na hora; canais e leituras continuam.
+export function novoTokenGateway(id) {
+  return unwrap(supabase.rpc("novo_token_gateway", { gateway: id }));
+}
+
+// Cascata: canais, amostras e leituras medidas do gateway (as horas voltam ao estimado).
+export function excluirGateway(id) {
+  return unwrap(supabase.from("gateways").delete().eq("id", id));
+}
+
+// Liga a porta a uma placa do mesmo grupo (null desliga); o banco recalcula a energia medida do equipamento.
+export function vincularCanal(canalId, placaId) {
+  return unwrap(supabase.from("canais").update({ placa_id: placaId }).eq("id", canalId));
 }
 
 // Procura falha (sem geração com sol) e queda repentina nas leituras do período, no grupo da placa;
