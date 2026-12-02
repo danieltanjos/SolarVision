@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest==9.2.0
+# valida os lotes contra docs/contrato/leituras-v1.schema.json
+jsonschema==4.26.0
