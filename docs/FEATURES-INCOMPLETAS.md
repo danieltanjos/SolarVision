@@ -31,9 +31,10 @@ Lista de funcionalidades que estão **referenciadas/parcialmente implementadas**
 - **Onde:** Supabase e configuração de variáveis da Vercel.
 
 ### 5. Geração medida (sensor ou inversor) (parcial)
-- **Estado atual:** o dono importa leituras por **CSV** no Monitoramento (`ImportarLeituras`, `lib/leituras.js`); nas horas com leituras o real é o medido, nas demais continua simulado (estimado × (1 − perda por sujeira)).
+- **Estado atual:** duas entradas de geração medida. **Gateway SunSpec** (microinversores Hoymiles/APsystems): o [gateway](../gateway/README.md) envia a cada 5 min à função `ingerir_leituras`, a energia sai dos acumuladores de cada porta e o dono liga cada porta a uma placa em Cadastro > Leitura automática ([INTEGRACAO-LEITURAS.md](INTEGRACAO-LEITURAS.md)). **CSV** no Monitoramento (`ImportarLeituras`, `lib/leituras.js`). Nas horas com medição o real é o medido (o gateway antes do CSV), nas demais continua simulado (estimado × (1 − perda por sujeira)).
 - **Falta:**
-  - integração automática: um sensor (ESP32) ou a API do inversor gravando em `leituras_energia`. A RLS exige o JWT do dono do grupo, então o dispositivo precisa de uma credencial própria (ou uma função/Edge Function de ingestão);
+  - testar o gateway num DTU ou ECU de verdade (fase 4 de [INTEGRACAO-LEITURAS.md](INTEGRACAO-LEITURAS.md#8-fases)): unit ID e modelo 160 não são documentados pelos fabricantes;
+  - inversor string e APIs de nuvem (Huawei, Solis, Growatt, Deye) montando amostras no mesmo contrato; estado e eventos SunSpec virando alerta próprio;
   - calibrar por placa, a partir das leituras, a taxa e o limite de sujeira, a limpeza pela chuva e o PR (item 6).
 - **Limitações da importação:**
   - **CSV sem aspas:** o leitor separa as colunas pelo separador simples; célula entre aspas contendo o separador quebra a linha (trocar por um parser de CSV se aparecer arquivo assim);
@@ -41,7 +42,7 @@ Lista de funcionalidades que estão **referenciadas/parcialmente implementadas**
   - **intervalo inferido por hora:** vem do espaçamento das leituras dentro da hora; uma lacuna no meio da hora é preenchida pela média das demais e uma leitura isolada vale pela hora inteira (gravar o intervalo de cada leitura se aparecer datalogger irregular);
   - sem fuso no arquivo, o horário é São Paulo com UTC−3 fixo (sem horário de verão);
   - com leituras, a "perda por sujeira" do período (estimado − real em `dashboard_financeiro`) passa a incluir toda a diferença entre o modelo e o medido (PR, sombra, defeito), não só a sujeira.
-- **Onde:** dispositivo/integração externa, `supabase/migrations/20261008130000_leituras_reais.sql`, `frontend/src/lib/leituras.js`.
+- **Onde:** `gateway/`, `supabase/migrations/20261202120000_gateways_e_canais.sql` a `20261202120200_geracao_horaria_medida.sql`, `frontend/src/components/Gateways.jsx`; CSV em `20261008130000_leituras_reais.sql` e `frontend/src/lib/leituras.js`.
 - **Ver:** [INTEGRACAO-LEITURAS.md](INTEGRACAO-LEITURAS.md) (microinversores lidos por SunSpec Modbus e o contrato v1 de amostras, que resolve o fuso e o intervalo das limitações acima, porque a energia sai dos acumuladores) e [PREDICAO-E-SENSORES.md](PREDICAO-E-SENSORES.md) (o que cada fabricante e cada camada de dado permite afirmar, célula de referência caseira com ESP32 e ingestão por token de estação).
 
 ---
@@ -94,8 +95,8 @@ Lista de funcionalidades que estão **referenciadas/parcialmente implementadas**
 ## Baixa prioridade (polimento)
 
 ### 11. Testes ausentes
-- **Estado atual:** 101 testes de utilitários do frontend (`node --test`), os testes do datalake em pytest (no Docker) e 13 testes de ponta a ponta de `lib/api.js` contra o Supabase (`supabase/tests/e2e.mjs`: RLS por dono, cadastros, edição/exclusão, recarga do clima, carga pelo pg_cron, valores do período, recomendação, leituras importadas, ranking, média de 5 anos, acerto da previsão, alertas e preferências do usuário, déficit, rastreamento de uso e BI). O do BI lido pelo ADMIN só roda com os secrets `E2E_ADMIN_EMAIL` e `E2E_ADMIN_SENHA`.
-- **Falta:** testes das telas (ex.: Playwright contra a URL de QA) e testes isolados do banco (ex.: pgTAP).
+- **Estado atual:** 107 testes de utilitários do frontend (`node --test`), os testes do datalake em pytest (no Docker), os do gateway SunSpec em pytest (job `gateway`), o teste da ingestão de leituras num Postgres do Supabase vazio (`supabase/tests/ingestao.sql`, job `banco`) e 14 testes de ponta a ponta de `lib/api.js` contra o Supabase (`supabase/tests/e2e.mjs`: RLS por dono, cadastros, edição/exclusão, recarga do clima, carga pelo pg_cron, valores do período, recomendação, leituras importadas, ranking, média de 5 anos, acerto da previsão, alertas e preferências do usuário, déficit, rastreamento de uso, BI e um lote do gateway). O do BI lido pelo ADMIN só roda com os secrets `E2E_ADMIN_EMAIL` e `E2E_ADMIN_SENHA`.
+- **Falta:** testes das telas (ex.: Playwright contra a URL de QA) e testes isolados do resto do banco (o `ingestao.sql` cobre só a ingestão; ex.: pgTAP).
 
 Polimentos resolvidos: o status do grupo na Home usa o selo (`StatusBadge`, desde o redesign) e a placa do formulário de limpeza volta ao vazio depois de salvar (rodada de análises).
 
@@ -125,7 +126,7 @@ Polimentos resolvidos: o status do grupo na Home usa o selo (`StatusBadge`, desd
 |---|---|
 | 2 (parcial) | Dono por grupo com RLS herdada; ADMIN vê tudo |
 | 3 | Editar/excluir grupos, placas e limpezas, com confirmação |
-| 5 (parcial) | Importação de leituras por CSV; real medido no lugar do simulado |
+| 5 (parcial) | Importação de leituras por CSV e gateway SunSpec para microinversores; real medido no lugar do simulado |
 | 6 (recarga) | Mudar local, inclinação, azimute ou grupo recarrega o clima |
 | 10 (parcial) | Mensagem de sucesso no Cadastro, na Limpeza e na importação |
 | Polimento | Placa do formulário de limpeza volta ao vazio após salvar |
