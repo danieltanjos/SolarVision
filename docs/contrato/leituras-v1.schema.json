@@ -1,0 +1,791 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://solarvision-senai.vercel.app/contrato/leituras-v1.schema.json",
+  "title": "SolarVision: lote de amostras SunSpec v1",
+  "description": "Amostras do mapa SunSpec Modbus (modelos 1, 101 a 103, 111 a 113 e 160) lidas pelo gateway SolarVision e enviadas à função ingerir_leituras. Nomes de ponto e tipos exatamente como na especificação SunSpec; valores brutos, sem aplicar o fator de escala; não implementado vira null. Ver docs/INTEGRACAO-LEITURAS.md, seção 6.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "versao",
+    "gateway",
+    "amostras"
+  ],
+  "properties": {
+    "versao": {
+      "const": "1.0"
+    },
+    "gateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "software"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+        },
+        "software": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*@[0-9]+\\.[0-9]+\\.[0-9]+$"
+        }
+      }
+    },
+    "amostras": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": {
+        "$ref": "#/$defs/amostra"
+      }
+    }
+  },
+  "$defs": {
+    "uint16": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 65534,
+      "description": "65535 (não implementado) vai como null"
+    },
+    "count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 65534
+    },
+    "enum16": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 65534
+    },
+    "int16": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": -32767,
+      "maximum": 32767,
+      "description": "-32768 (não implementado) vai como null"
+    },
+    "uint32": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4294967294
+    },
+    "bitfield32": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4294967294
+    },
+    "acc32": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "acumulador; 0 (não implementado) vai como null"
+    },
+    "sunssf": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": -10,
+      "maximum": 10,
+      "description": "fator de escala: valor real = valor x 10^SF"
+    },
+    "float32": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "NaN (não implementado) vai como null"
+    },
+    "modelo_1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "Mn",
+        "Md",
+        "SN"
+      ],
+      "description": "Modelo 1 (Common).",
+      "properties": {
+        "Mn": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 32
+        },
+        "Md": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 32
+        },
+        "Opt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 16
+        },
+        "Vr": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 16
+        },
+        "SN": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "DA": {
+          "$ref": "#/$defs/uint16"
+        }
+      }
+    },
+    "modelo_inversor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "W",
+        "W_SF",
+        "WH",
+        "WH_SF",
+        "St"
+      ],
+      "description": "Modelos 101, 102 e 103 (Inverter, inteiros com fator de escala). Valores brutos.",
+      "properties": {
+        "A": {
+          "$ref": "#/$defs/uint16"
+        },
+        "AphA": {
+          "$ref": "#/$defs/uint16"
+        },
+        "AphB": {
+          "$ref": "#/$defs/uint16"
+        },
+        "AphC": {
+          "$ref": "#/$defs/uint16"
+        },
+        "A_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "PPVphAB": {
+          "$ref": "#/$defs/uint16"
+        },
+        "PPVphBC": {
+          "$ref": "#/$defs/uint16"
+        },
+        "PPVphCA": {
+          "$ref": "#/$defs/uint16"
+        },
+        "PhVphA": {
+          "$ref": "#/$defs/uint16"
+        },
+        "PhVphB": {
+          "$ref": "#/$defs/uint16"
+        },
+        "PhVphC": {
+          "$ref": "#/$defs/uint16"
+        },
+        "V_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "W": {
+          "$ref": "#/$defs/int16"
+        },
+        "W_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "Hz": {
+          "$ref": "#/$defs/uint16"
+        },
+        "Hz_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "VA": {
+          "$ref": "#/$defs/int16"
+        },
+        "VA_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "VAr": {
+          "$ref": "#/$defs/int16"
+        },
+        "VAr_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "PF": {
+          "$ref": "#/$defs/int16"
+        },
+        "PF_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "WH": {
+          "$ref": "#/$defs/acc32"
+        },
+        "WH_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "DCA": {
+          "$ref": "#/$defs/uint16"
+        },
+        "DCA_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "DCV": {
+          "$ref": "#/$defs/uint16"
+        },
+        "DCV_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "DCW": {
+          "$ref": "#/$defs/int16"
+        },
+        "DCW_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "TmpCab": {
+          "$ref": "#/$defs/int16"
+        },
+        "TmpSnk": {
+          "$ref": "#/$defs/int16"
+        },
+        "TmpTrns": {
+          "$ref": "#/$defs/int16"
+        },
+        "TmpOt": {
+          "$ref": "#/$defs/int16"
+        },
+        "Tmp_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "St": {
+          "$ref": "#/$defs/enum16"
+        },
+        "StVnd": {
+          "$ref": "#/$defs/enum16"
+        },
+        "Evt1": {
+          "$ref": "#/$defs/bitfield32"
+        },
+        "Evt2": {
+          "$ref": "#/$defs/bitfield32"
+        },
+        "EvtVnd1": {
+          "$ref": "#/$defs/bitfield32"
+        },
+        "EvtVnd2": {
+          "$ref": "#/$defs/bitfield32"
+        },
+        "EvtVnd3": {
+          "$ref": "#/$defs/bitfield32"
+        },
+        "EvtVnd4": {
+          "$ref": "#/$defs/bitfield32"
+        }
+      }
+    },
+    "modelo_inversor_float": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "W",
+        "WH",
+        "St"
+      ],
+      "description": "Modelos 111, 112 e 113 (Inverter em float32, sem fator de escala).",
+      "properties": {
+        "A": {
+          "$ref": "#/$defs/float32"
+        },
+        "AphA": {
+          "$ref": "#/$defs/float32"
+        },
+        "AphB": {
+          "$ref": "#/$defs/float32"
+        },
+        "AphC": {
+          "$ref": "#/$defs/float32"
+        },
+        "PPVphAB": {
+          "$ref": "#/$defs/float32"
+        },
+        "PPVphBC": {
+          "$ref": "#/$defs/float32"
+        },
+        "PPVphCA": {
+          "$ref": "#/$defs/float32"
+        },
+        "PhVphA": {
+          "$ref": "#/$defs/float32"
+        },
+        "PhVphB": {
+          "$ref": "#/$defs/float32"
+        },
+        "PhVphC": {
+          "$ref": "#/$defs/float32"
+        },
+        "W": {
+          "$ref": "#/$defs/float32"
+        },
+        "Hz": {
+          "$ref": "#/$defs/float32"
+        },
+        "VA": {
+          "$ref": "#/$defs/float32"
+        },
+        "VAr": {
+          "$ref": "#/$defs/float32"
+        },
+        "PF": {
+          "$ref": "#/$defs/float32"
+        },
+        "WH": {
+          "$ref": "#/$defs/float32"
+        },
+        "DCA": {
+          "$ref": "#/$defs/float32"
+        },
+        "DCV": {
+          "$ref": "#/$defs/float32"
+        },
+        "DCW": {
+          "$ref": "#/$defs/float32"
+        },
+        "TmpCab": {
+          "$ref": "#/$defs/float32"
+        },
+        "TmpSnk": {
+          "$ref": "#/$defs/float32"
+        },
+        "TmpTrns": {
+          "$ref": "#/$defs/float32"
+        },
+        "TmpOt": {
+          "$ref": "#/$defs/float32"
+        },
+        "St": {
+          "$ref": "#/$defs/enum16"
+        },
+        "StVnd": {
+          "$ref": "#/$defs/enum16"
+        },
+        "Evt1": {
+          "$ref": "#/$defs/bitfield32"
+        },
+        "Evt2": {
+          "$ref": "#/$defs/bitfield32"
+        },
+        "EvtVnd1": {
+          "$ref": "#/$defs/bitfield32"
+        },
+        "EvtVnd2": {
+          "$ref": "#/$defs/bitfield32"
+        },
+        "EvtVnd3": {
+          "$ref": "#/$defs/bitfield32"
+        },
+        "EvtVnd4": {
+          "$ref": "#/$defs/bitfield32"
+        }
+      }
+    },
+    "porta_160": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ID",
+        "DCW",
+        "DCWH"
+      ],
+      "properties": {
+        "ID": {
+          "$ref": "#/$defs/uint16"
+        },
+        "IDStr": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 16
+        },
+        "DCA": {
+          "$ref": "#/$defs/uint16"
+        },
+        "DCV": {
+          "$ref": "#/$defs/uint16"
+        },
+        "DCW": {
+          "$ref": "#/$defs/uint16"
+        },
+        "DCWH": {
+          "$ref": "#/$defs/acc32"
+        },
+        "Tms": {
+          "$ref": "#/$defs/uint32"
+        },
+        "Tmp": {
+          "$ref": "#/$defs/int16"
+        },
+        "DCSt": {
+          "$ref": "#/$defs/enum16"
+        },
+        "DCEvt": {
+          "$ref": "#/$defs/bitfield32"
+        }
+      }
+    },
+    "modelo_160": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "DCW_SF",
+        "DCWH_SF",
+        "N",
+        "module"
+      ],
+      "description": "Modelo 160 (Multiple MPPT Inverter Extension). No microinversor, cada item de module é uma porta (um módulo).",
+      "properties": {
+        "DCA_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "DCV_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "DCW_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "DCWH_SF": {
+          "$ref": "#/$defs/sunssf"
+        },
+        "Evt": {
+          "$ref": "#/$defs/bitfield32"
+        },
+        "N": {
+          "$ref": "#/$defs/count"
+        },
+        "TmsPer": {
+          "$ref": "#/$defs/uint16"
+        },
+        "module": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/porta_160"
+          }
+        }
+      }
+    },
+    "amostra": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lido_em",
+        "fonte",
+        "modelos"
+      ],
+      "properties": {
+        "lido_em": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})$",
+          "description": "Instante da leitura, ISO 8601 com fuso."
+        },
+        "fonte": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "endereco",
+            "unidade",
+            "base"
+          ],
+          "properties": {
+            "endereco": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "unidade": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 247
+            },
+            "base": {
+              "enum": [
+                0,
+                40000,
+                50000
+              ]
+            }
+          }
+        },
+        "modelos": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "1"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "101"
+              ]
+            },
+            {
+              "required": [
+                "102"
+              ]
+            },
+            {
+              "required": [
+                "103"
+              ]
+            },
+            {
+              "required": [
+                "111"
+              ]
+            },
+            {
+              "required": [
+                "112"
+              ]
+            },
+            {
+              "required": [
+                "113"
+              ]
+            }
+          ],
+          "properties": {
+            "1": {
+              "$ref": "#/$defs/modelo_1"
+            },
+            "101": {
+              "$ref": "#/$defs/modelo_inversor"
+            },
+            "102": {
+              "$ref": "#/$defs/modelo_inversor"
+            },
+            "103": {
+              "$ref": "#/$defs/modelo_inversor"
+            },
+            "111": {
+              "$ref": "#/$defs/modelo_inversor_float"
+            },
+            "112": {
+              "$ref": "#/$defs/modelo_inversor_float"
+            },
+            "113": {
+              "$ref": "#/$defs/modelo_inversor_float"
+            },
+            "160": {
+              "$ref": "#/$defs/modelo_160"
+            }
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "versao": "1.0",
+      "gateway": {
+        "id": "casa-telhado-norte",
+        "software": "sv-gateway-sunspec@0.1.0"
+      },
+      "amostras": [
+        {
+          "lido_em": "2026-12-02T13:05:00Z",
+          "fonte": {
+            "endereco": "192.168.0.50:502",
+            "unidade": 3,
+            "base": 40000
+          },
+          "modelos": {
+            "1": {
+              "Mn": "Hoymiles",
+              "Md": "HMS-2000-4T",
+              "Vr": "V01.00.12",
+              "SN": "116180123456"
+            },
+            "101": {
+              "A": 683,
+              "AphA": 683,
+              "A_SF": -2,
+              "PhVphA": 2201,
+              "V_SF": -1,
+              "W": 1502,
+              "W_SF": 0,
+              "Hz": 6001,
+              "Hz_SF": -2,
+              "WH": 3812044,
+              "WH_SF": 0,
+              "TmpCab": 412,
+              "Tmp_SF": -1,
+              "St": 4,
+              "Evt1": 0,
+              "Evt2": 0
+            },
+            "160": {
+              "DCA_SF": -2,
+              "DCV_SF": -1,
+              "DCW_SF": 0,
+              "DCWH_SF": 0,
+              "Evt": 0,
+              "N": 4,
+              "TmsPer": null,
+              "module": [
+                {
+                  "ID": 1,
+                  "IDStr": "PV1",
+                  "DCA": 1182,
+                  "DCV": 351,
+                  "DCW": 415,
+                  "DCWH": 1003511,
+                  "Tms": 849532800,
+                  "Tmp": 41,
+                  "DCSt": 4,
+                  "DCEvt": 0
+                },
+                {
+                  "ID": 2,
+                  "IDStr": "PV2",
+                  "DCA": 1175,
+                  "DCV": 349,
+                  "DCW": 410,
+                  "DCWH": 998702,
+                  "Tms": 849532800,
+                  "Tmp": 41,
+                  "DCSt": 4,
+                  "DCEvt": 0
+                },
+                {
+                  "ID": 3,
+                  "IDStr": "PV3",
+                  "DCA": 1190,
+                  "DCV": 352,
+                  "DCW": 419,
+                  "DCWH": 1012930,
+                  "Tms": 849532800,
+                  "Tmp": 42,
+                  "DCSt": 4,
+                  "DCEvt": 0
+                },
+                {
+                  "ID": 4,
+                  "IDStr": "PV4",
+                  "DCA": 902,
+                  "DCV": 341,
+                  "DCW": 307,
+                  "DCWH": 796901,
+                  "Tms": 849532800,
+                  "Tmp": 40,
+                  "DCSt": 4,
+                  "DCEvt": 0
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "versao": "1.0",
+      "gateway": {
+        "id": "sitio-galpao",
+        "software": "sv-gateway-sunspec@0.1.0"
+      },
+      "amostras": [
+        {
+          "lido_em": "2026-12-02T10:10:00-03:00",
+          "fonte": {
+            "endereco": "rtu:/dev/ttyUSB0",
+            "unidade": 12,
+            "base": 40000
+          },
+          "modelos": {
+            "1": {
+              "Mn": "APsystems",
+              "Md": "DS3",
+              "SN": "703000123456"
+            },
+            "101": {
+              "A": null,
+              "AphA": null,
+              "A_SF": null,
+              "PhVphA": null,
+              "V_SF": null,
+              "W": 612,
+              "W_SF": 0,
+              "Hz": null,
+              "Hz_SF": null,
+              "WH": 154220,
+              "WH_SF": 1,
+              "TmpCab": null,
+              "Tmp_SF": null,
+              "St": 4,
+              "Evt1": 0,
+              "Evt2": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "versao": "1.0",
+      "gateway": {
+        "id": "oficina",
+        "software": "sv-gateway-sunspec@0.1.0"
+      },
+      "amostras": [
+        {
+          "lido_em": "2026-12-02T16:00:00Z",
+          "fonte": {
+            "endereco": "192.168.1.20:502",
+            "unidade": 1,
+            "base": 50000
+          },
+          "modelos": {
+            "1": {
+              "Mn": "Fronius",
+              "Md": "Primo 5.0-1",
+              "SN": "34118222"
+            },
+            "111": {
+              "W": 4120.4,
+              "WH": 18234511.0,
+              "Hz": 60.01,
+              "PhVphA": 221.3,
+              "TmpCab": null,
+              "St": 5,
+              "Evt1": 0,
+              "Evt2": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
