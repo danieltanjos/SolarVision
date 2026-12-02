@@ -10,6 +10,7 @@ aceita amostra atrasada e repetida (docs/INTEGRACAO-LEITURAS.md, seção 6.3), e
 
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import time
@@ -37,9 +38,11 @@ class Fila:
         self.pasta = Path(pasta)
         self.recusados = self.pasta / "recusados"
         self.pasta.mkdir(parents=True, exist_ok=True)
+        self._sequencia = itertools.count()
 
     def guardar(self, lote: dict) -> Path:
-        nome = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + ".json"
+        # o contador desempata lotes do mesmo instante (o relógio do Windows tem resolução de ~15 ms) e mantém a ordem
+        nome = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%S%fZ}-{next(self._sequencia):06d}.json"
         caminho = self.pasta / nome
         temporario = caminho.with_suffix(".tmp")
         temporario.write_text(json.dumps(lote, ensure_ascii=False), encoding="utf-8")
