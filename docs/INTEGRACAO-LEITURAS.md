@@ -2,7 +2,7 @@
 
 Como a geração medida de cada módulo chega ao SolarVision sem CSV. O foco é o **microinversor**, que já mede módulo a módulo, lido pelo padrão aberto **SunSpec Modbus**. Hoje a geração medida entra só pela importação de CSV (item 5 de [FEATURES-INCOMPLETAS.md](FEATURES-INCOMPLETAS.md)).
 
-> Schema do contrato: [contrato/leituras-v1.schema.json](contrato/leituras-v1.schema.json) · Sensores de irradiância e estação: [PREDICAO-E-SENSORES.md](PREDICAO-E-SENSORES.md)
+> Schema do contrato: [contrato/leituras-v1.schema.json](contrato/leituras-v1.schema.json) · Gateway e simulador: [gateway/](../gateway/README.md) · Sensores de irradiância e estação: [PREDICAO-E-SENSORES.md](PREDICAO-E-SENSORES.md)
 
 ---
 
@@ -302,8 +302,8 @@ erDiagram
 
 | Fase | Entrega | Prova |
 |---|---|---|
-| **1. Simulador SunSpec** | Um servidor Modbus TCP que imita um DTU com 2 microinversores de 4 portas (modelos 1, 101 e 160), com curva de sol, acumuladores, virada do `acc32` e uma porta sombreada | O `pysunspec2` descobre e lê o simulador como leria um equipamento real |
-| **2. Gateway** | O programa da seção 4: descoberta, leitura, montagem do contrato, buffer offline | Testes contra o simulador; o lote gerado passa no schema |
+| **1. Simulador SunSpec** (feito) | [gateway/simulador/](../gateway/simulador/): servidor Modbus TCP que imita um DTU com microinversores de 4 portas (modelos 1, 101 e 160, codificados pelo pysunspec2), com curva de sol, acumuladores, virada do `acc32` e uma porta sombreada | O `pysunspec2` descobre e lê o simulador como leria um equipamento real ([testes](../gateway/tests/test_simulador.py)) |
+| **2. Gateway** (feito) | [gateway/sv_gateway/](../gateway/sv_gateway/): o programa da seção 4: descoberta, leitura, montagem do contrato e fila offline. Uso em [gateway/README.md](../gateway/README.md) | Testes contra o simulador; os lotes gerados passam no schema, com e sem o modelo 160 e em cadeia |
 | **3. Ingestão** | Migration da seção 7, `ingerir_leituras` com a seção 6.3, `geracao_horaria` lendo `leituras_medidas` e a tela de gateway e vínculo de canais | Testes da função com acumulador virando, amostra repetida, reinício e atraso; e2e enviando um lote |
 | **4. Equipamento real** | Um DTU Hoymiles ou uma ECU APsystems na bancada ou numa instalação | Energia do dia batendo com o app do fabricante |
 
