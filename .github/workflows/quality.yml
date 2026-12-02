@@ -23,3 +23,22 @@ jobs:
         with:
           name: frontend-results
           path: frontend/test-results.xml
+  gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: gateway/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+        working-directory: gateway
+      # simulador SunSpec + gateway + lotes validados contra docs/contrato/leituras-v1.schema.json
+      - run: python -m pytest -q --junitxml="$RUNNER_TEMP/gateway-results.xml"
+        working-directory: gateway
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gateway-results
+          path: ${{ runner.temp }}/gateway-results.xml
