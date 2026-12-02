@@ -50,7 +50,7 @@ Também rodam no GitHub Actions (job `gateway` do workflow Qualidade).
 
 1. **Hoymiles:** DTU-Pro, DTU-Pro-S ou DTU-Pro-C ligado por cabo na rede; o Modbus TCP fica na porta 502. **APsystems:** ECU-R/ECU-B/ECU-C com o Modbus ligado no app EMAmanager (ECU APP > Workspace > Modbus Configuration).
 2. No `gateway.toml`: `host` = IP do DTU/ECU, `porta = 502`, `unidades = "descobrir"` na primeira vez (o log mostra quais unidades responderam; depois, troque pela lista).
-3. Com a ingestão no ar (fase 3 de [INTEGRACAO-LEITURAS.md](../docs/INTEGRACAO-LEITURAS.md#8-fases)), preencha `[solarvision]` com a URL, a publishable key e o token do gateway criado no app (ou a variável `SV_GATEWAY_TOKEN`).
+3. No app, em **Cadastro > Leitura automática**, crie o gateway no grupo da instalação: o app mostra uma vez só o trecho `[solarvision]` (URL, publishable key e token) para colar no `gateway.toml` (ou o token na variável `SV_GATEWAY_TOKEN`). Depois do primeiro envio, cada porta aparece como um canal: ligue cada uma à sua placa.
 4. Para rodar sempre no Raspberry Pi, um serviço do systemd:
 
 ```ini
