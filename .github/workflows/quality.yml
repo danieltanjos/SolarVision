@@ -23,6 +23,32 @@ jobs:
         with:
           name: frontend-results
           path: frontend/test-results.xml
+  banco:
+    # As migrations em ordem num Postgres do Supabase vazio e o teste da ingestão de leituras SunSpec.
+    # Não toca o banco de QA e produção (esse só recebe as migrations no push em qa, pelo workflow Supabase).
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: supabase/postgres:17.12.0.006
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -h localhost"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      # o Storage não vem nesta imagem: uma tabela no lugar de storage.buckets, só para a migration do bucket aplicar
+      - run: psql -U supabase_admin -v ON_ERROR_STOP=1 -c "create table if not exists storage.buckets (id text primary key, name text, public boolean); grant all on storage.buckets to postgres"
+      - name: Aplicar as migrations em ordem
+        run: for f in supabase/migrations/*.sql; do echo "$f"; psql -q -v ON_ERROR_STOP=1 -f "$f" > /dev/null; done
+      - name: Teste da ingestão
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/ingestao.sql
   gateway:
     runs-on: ubuntu-latest
     steps:
