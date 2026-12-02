@@ -1,0 +1,2 @@
+# biblioteca de referência da SunSpec Alliance: descoberta do mapa, tipos, "não implementado" e fator de escala
+pysunspec2==1.3.7
