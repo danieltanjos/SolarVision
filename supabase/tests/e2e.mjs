@@ -251,6 +251,56 @@ test("BI do datalake: ADMIN lê (com E2E_ADMIN_EMAIL e E2E_ADMIN_SENHA)", { skip
   await admin.auth.signOut();
 });
 
+test("gateway SunSpec: token do dono, lote do gateway, canal ligado à placa (regras em ingestao.sql)", async () => {
+  // O gateway chama a RPC como o gateway/ faz: publishable key + token no cabeçalho, sem sessão.
+  const enviar = (lote, token) =>
+    fetch(`${process.env.VITE_SUPABASE_URL}/rest/v1/rpc/ingerir_leituras`, {
+      method: "POST",
+      headers: { apikey: process.env.VITE_SUPABASE_PUBLISHABLE_KEY, "x-sv-token": token, "Content-Type": "application/json" },
+      body: JSON.stringify({ lote })
+    });
+  const sn = `E2E${sufixo}`;
+  const amostra = (minutosAtras, wh) => ({
+    lido_em: new Date(Date.now() - minutosAtras * 60000).toISOString(),
+    fonte: { endereco: "127.0.0.1:502", unidade: 1, base: 40000 },
+    modelos: {
+      1: { Mn: "Hoymiles", Md: "HMS-2000-4T", SN: sn },
+      101: { W: 300, W_SF: 0, WH: 1000 + wh, WH_SF: 0, St: 4 },
+      160: { DCW_SF: 0, DCWH_SF: 0, N: 1, module: [{ ID: 1, IDStr: "PV1", DCW: 310, DCWH: 5000 + wh, DCSt: 4 }] }
+    }
+  });
+  const nome = `e2e-${sufixo}`;
+  const lote = { versao: "1.0", gateway: { id: nome, software: "sv-gateway-sunspec@0.1.0" }, amostras: [amostra(10, 0), amostra(5, 25)] };
+
+  const token = await api.criarGateway(grupo.id, nome);
+  assert.match(token, /^svg_[0-9a-f]{64}$/);
+  assert.equal((await enviar(lote, `svg_${"0".repeat(64)}`)).status, 401);
+
+  const resposta = await enviar(lote, token);
+  assert.equal(resposta.status, 200);
+  assert.deepEqual(await resposta.json(), { aceitas: 2, repetidas: 0, rejeitadas: [], canais_sem_placa: [`${sn}:1`] });
+
+  const [gateway] = (await api.listGateways()).filter((g) => g.nome === nome);
+  assert.equal(gateway.grupoId, grupo.id);
+  assert.equal(gateway.canais.length, 1);
+  assert.equal("token_hash" in gateway, false);
+  await api.vincularCanal(gateway.canais[0].id, placa.id);
+  // 25 Wh DC × eficiência do intervalo (25 Wh AC ÷ 25 Wh DC = 1); o banco recalcula ao ligar o canal.
+  const { data: leituras } = await supabase.from("leituras_medidas").select("energia_wh, metodo").eq("canal_id", gateway.canais[0].id);
+  assert.equal(leituras.reduce((soma, l) => soma + l.energia_wh, 0), 25);
+  assert.ok(leituras.every((l) => l.metodo === "ACUMULADOR"));
+
+  // o anônimo não lê nada do gateway; trocar o token derruba o antigo
+  const anonimo = await fetch(`${process.env.VITE_SUPABASE_URL}/rest/v1/leituras_medidas?select=canal_id`, {
+    headers: { apikey: process.env.VITE_SUPABASE_PUBLISHABLE_KEY }
+  });
+  assert.ok(!anonimo.ok);
+  await api.novoTokenGateway(gateway.id);
+  assert.equal((await enviar(lote, token)).status, 401);
+  await api.excluirGateway(gateway.id);
+  assert.ok(!(await api.listGateways()).some((g) => g.id === gateway.id));
+});
+
 test("edita e exclui grupo, placa e limpeza", async () => {
   // Update parcial: só os campos informados mudam (o local continua).
   await api.updateGroup(grupo.id, { nome: ` Grupo E2E ${sufixo} editado `, tarifaKwh: 0.95, custoLimpeza: 30 });
