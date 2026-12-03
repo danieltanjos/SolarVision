@@ -159,7 +159,7 @@ Sem JWT a requisição usa o papel `anon`, que não tem nenhuma política RLS: l
 
 Os dados mocados do CSV (e o job que os deslocava para hoje) saíram do banco. A geração tem duas séries, ambas calculadas por hora e por placa na view `geracao_horaria`:
 
-- **Real** - nas horas já completas: a energia **medida** das leituras importadas (seção 5.2), se a hora tiver leituras; senão, **simulada** = estimado × (1 − perda por sujeira). A perda (`perda_sujeira_em`) cresce 0,2 %/dia, até 20 %, desde o evento mais recente que limpou a placa: limpeza registrada, chuva que lava (seção 5.1) ou a data de instalação; sem nenhum deles, está no limite.
+- **Real** - nas horas já completas: a energia **medida** das leituras importadas (seção 5.2), se a hora tiver leituras; senão, **simulada** = estimado × (1 − perda por sujeira). A sujeira cresce 0,2 %/dia, até 20 %, desde o evento mais recente que limpou a placa: limpeza registrada, chuva que lava (seção 5.1) ou a data de instalação; sem nenhum deles, está no limite. A perda (`perda_sujeira_em`) é essa sujeira menos os 2 % que o PR 0,82 já desconta (o PR é o padrão do PVWatts, cujas perdas incluem 2 % de sujeira): zero nos primeiros 10 dias depois de lavar e até 18 % em relação ao estimado (migration `20261203120000`).
 - **Estimada** - calculada a partir do clima do local de cada placa, com a previsão do tempo:
 
 ```mermaid
@@ -201,7 +201,7 @@ Todas sobre `geracao_horaria`, executáveis só por `authenticated` e filtradas 
 
 | Função | O que devolve |
 |---|---|
-| `dashboard_financeiro(data_inicio, data_fim, grupo, placa)` | Energia real, economia em R$ (real × `tarifa_kwh`, só grupos com tarifa), perda por sujeira em kWh e R$ (estimado − real nas horas com real) e quantas placas estão sem tarifa |
+| `dashboard_financeiro(data_inicio, data_fim, grupo, placa)` | Energia real, economia em R$ (real × `tarifa_kwh`, só grupos com tarifa), estimado das horas com real (`estimadaWh`), perda por sujeira em kWh e R$ (nas horas simuladas, estimado − real; nas medidas, estimado × perda do modelo, sem somar à sujeira a diferença entre o modelo e o medido) e quantas placas estão sem tarifa |
 | `recomendacoes_limpeza()` | Por placa: perda atual, kWh e R$ perdidos na próxima semana sem limpar (estimado da previsão × perda atual), chuva que lava prevista, em quantos dias a limpeza (`custo_limpeza`) se paga e a decisão: limpar se perda ≥ o `limiar_limpeza` do dono (padrão 10 %), sem chuva que lava nos próximos 3 dias e sem custo informado ou pagando-se em até 30 dias; `motivo` em texto |
 | `dashboard_historico(granularidade, data_inicio, data_fim, grupo, placa)` | Média, mínimo e máximo do **estimado** (só o clima) da mesma janela nos 5 anos anteriores, com os mesmos `x` do `dashboard_metricas`; um ano só entra se todas as placas têm clima na janela inteira (o 5º costuma ser parcial) |
 | `acerto_previsao(dias, grupo, placa)` | Por dia encerrado: a previsão guardada na véspera em `previsoes_diarias` (job `guardar-previsao`, 21:00 de São Paulo) x o estimado com o clima que aconteceu |
