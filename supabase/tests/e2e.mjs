@@ -121,11 +121,11 @@ test("pg_cron carrega 5 anos de clima da placa nova e o dashboard estima a gera�
   assert.deepEqual(await api.getDashboardMetrics({ ...mes, grupoId: grupo.id }), daPlaca);
   assert.deepEqual(await api.getDashboardMetrics({ ...mes, placaId: -1 }), []);
 
-  // Real simulado = estimado menos a sujeira (até 20%; a chuva também limpa), antes da limpeza registrada agora há pouco.
+  // Real simulado = estimado menos a sujeira além dos 2% do PR (até 18%; a chuva também limpa), antes da limpeza registrada agora há pouco.
   const antesDaLimpeza = daPlaca.filter((p) => new Date(p.x) < Date.now() - 2 * 864e5 && p.estimadaWh > 0);
   assert.ok(
-    antesDaLimpeza.length > 0 && antesDaLimpeza.every((p) => p.medidaWh <= p.estimadaWh + 0.05 && p.medidaWh >= 0.8 * p.estimadaWh - 0.05),
-    "real deveria ficar entre 80% e 100% do estimado"
+    antesDaLimpeza.length > 0 && antesDaLimpeza.every((p) => p.medidaWh <= p.estimadaWh + 0.05 && p.medidaWh >= 0.82 * p.estimadaWh - 0.05),
+    "real deveria ficar entre 82% e 100% do estimado"
   );
   placa = (await api.listPanels()).find((p) => p.id === placa.id);
   assert.ok(placa.perdaSujeira < 0.001, "placa recém-limpa deveria estar sem perda");
@@ -165,6 +165,13 @@ test("pg_cron carrega 5 anos de clima da placa nova e o dashboard estima a gera�
   const [medida] = await api.getDashboardMetrics(intervalo);
   assert.equal(medida.medidaWh, 1200);
   assert.equal(medida.medidaSensorWh, 1200);
+  // Na hora medida, o perdido com sujeira é a sujeira do modelo (no máximo 18% do estimado), não estimado − medido.
+  const valoresDaHora = await api.getFinanceiro({ dataInicio: hora.toISOString(), dataFim: hora.toISOString(), placaId: placa.id });
+  assert.equal(valoresDaHora.realWh, 1200);
+  assert.equal(valoresDaHora.estimadaWh, medida.estimadaWh);
+  assert.ok(valoresDaHora.perdaSujeiraWh >= 0 && valoresDaHora.perdaSujeiraWh <= 0.18 * medida.estimadaWh + 0.01,
+    `sujeira ${valoresDaHora.perdaSujeiraWh} Wh com estimado ${medida.estimadaWh} Wh`);
+  assert.equal(medida.perdaSujeiraWh, valoresDaHora.perdaSujeiraWh);
   const [ranking] = await api.getRankingPlacas({ ...intervalo, grupoId: grupo.id });
   assert.equal(ranking.kwhKwp, 0.4); // 1200 Wh ÷ 3000 Wp
   assert.equal(ranking.anomalia, false); // grupo de uma placa só
