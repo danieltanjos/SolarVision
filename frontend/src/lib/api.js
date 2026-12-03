@@ -169,6 +169,7 @@ export function getDashboardSummary() {
 }
 
 // medida = real: leituras importadas nas horas que as têm (medidaSensorWh), senão simulado (estimado menos a sujeira).
+// perdaSujeiraWh: a sujeira do balde (nas horas medidas, a do modelo; não a diferença entre estimado e medido).
 // grupoId/placaId opcionais: sem eles, soma todas as placas.
 export function getDashboardMetrics({ granularidade, dataInicio, dataFim, grupoId = null, placaId = null }) {
   return unwrap(
@@ -178,7 +179,7 @@ export function getDashboardMetrics({ granularidade, dataInicio, dataFim, grupoI
       data_fim: dataFim,
       grupo: grupoId,
       placa: placaId
-    }).select("x, medida, estimada, medidaWh:medida_wh, estimadaWh:estimada_wh, medidaSensorWh:medida_sensor_wh")
+    }).select("x, medida, estimada, medidaWh:medida_wh, estimadaWh:estimada_wh, medidaSensorWh:medida_sensor_wh, perdaSujeiraWh:perda_sujeira_wh")
   );
 }
 
@@ -242,7 +243,7 @@ export function getRankingPlacas({ dataInicio, dataFim, grupoId = null }) {
   );
 }
 
-// Valores do período: realWh, economia (R$), perdaSujeiraWh, perdaSujeira (R$) e placasSemTarifa.
+// Valores do período: realWh, estimadaWh (das horas com real), economia (R$), perdaSujeiraWh, perdaSujeira (R$) e placasSemTarifa.
 export function getFinanceiro({ dataInicio, dataFim, grupoId = null, placaId = null }) {
   return unwrap(
     supabase.rpc("dashboard_financeiro", { data_inicio: dataInicio, data_fim: dataFim, grupo: grupoId, placa: placaId })

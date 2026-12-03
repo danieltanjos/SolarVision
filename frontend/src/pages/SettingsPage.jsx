@@ -351,14 +351,15 @@ function Configuracoes({ user }) {
               type="range"
               className="form-range"
               min="1"
-              max="20"
+              max="18"
               step="1"
               value={form.limiarLimpeza}
               onChange={campo("limiarLimpeza")}
             />
             <div className="form-text">
-              A sujeira cresce 0,2 %/dia desde a última limpeza ou chuva forte, até 20 %. Vale para a Home, o
-              Monitoramento, as recomendações e o alerta de limpeza.
+              A sujeira cresce 0,2 %/dia desde a última limpeza ou chuva forte. Os primeiros 2 % já estão descontados no
+              estimado, então a perda começa no 11º dia e vai até 18 %. Vale para a Home, o Monitoramento, as
+              recomendações e o alerta de limpeza.
             </div>
           </div>
         </Secao>
