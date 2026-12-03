@@ -24,7 +24,7 @@ jobs:
           name: frontend-results
           path: frontend/test-results.xml
   banco:
-    # As migrations em ordem num Postgres do Supabase vazio e o teste da ingestão de leituras SunSpec.
+    # As migrations em ordem num Postgres do Supabase vazio, o teste da ingestão de leituras SunSpec e o da sujeira.
     # Não toca o banco de QA e produção (esse só recebe as migrations no push em qa, pelo workflow Supabase).
     runs-on: ubuntu-latest
     services:
@@ -49,6 +49,8 @@ jobs:
         run: for f in supabase/migrations/*.sql; do echo "$f"; psql -q -v ON_ERROR_STOP=1 -f "$f" > /dev/null; done
       - name: Teste da ingestão
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/ingestao.sql
+      - name: Teste da sujeira
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/sujeira.sql
   gateway:
     runs-on: ubuntu-latest
     steps:
