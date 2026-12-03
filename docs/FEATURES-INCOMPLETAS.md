@@ -41,7 +41,7 @@ Lista de funcionalidades que estão **referenciadas/parcialmente implementadas**
   - **real medido só nas horas com clima:** a view `geracao_horaria` parte de `clima_horario`, então leituras de placa sem local/especificações, de antes dos 5 anos carregados ou de horas ainda não sincronizadas não aparecem;
   - **intervalo inferido por hora:** vem do espaçamento das leituras dentro da hora; uma lacuna no meio da hora é preenchida pela média das demais e uma leitura isolada vale pela hora inteira (gravar o intervalo de cada leitura se aparecer datalogger irregular);
   - sem fuso no arquivo, o horário é São Paulo com UTC−3 fixo (sem horário de verão);
-  - com leituras, a "perda por sujeira" do período (estimado − real em `dashboard_financeiro`) passa a incluir toda a diferença entre o modelo e o medido (PR, sombra, defeito), não só a sujeira.
+  - com leituras, a sujeira continua sendo a do modelo (a taxa fixa desde a última lavagem): o app não separa, na diferença entre o estimado e o medido, quanto é sujeira e quanto é PR real, sombra ou defeito. O Relatório mostra esse resto à parte ("outras causas").
 - **Onde:** `gateway/`, `supabase/migrations/20261202120000_gateways_e_canais.sql` a `20261202120200_geracao_horaria_medida.sql`, `frontend/src/components/Gateways.jsx`; CSV em `20261008130000_leituras_reais.sql` e `frontend/src/lib/leituras.js`.
 - **Ver:** [INTEGRACAO-LEITURAS.md](INTEGRACAO-LEITURAS.md) (microinversores lidos por SunSpec Modbus e o contrato v1 de amostras, que resolve o fuso e o intervalo das limitações acima, porque a energia sai dos acumuladores) e [PREDICAO-E-SENSORES.md](PREDICAO-E-SENSORES.md) (o que cada fabricante e cada camada de dado permite afirmar, célula de referência caseira com ESP32 e ingestão por token de estação).
 
@@ -55,7 +55,7 @@ Lista de funcionalidades que estão **referenciadas/parcialmente implementadas**
 - **Recarga do clima após edição:** resolvida (triggers da migration `20261008100000`); horas fora da nova janela de 5 anos ficam com o clima antigo (apagar o clima da placa antes de recarregar, se isso aparecer nas análises).
 - **Uma série por placa:** ~3,5 MB por placa a cada 5 anos em `clima_horario`; deduplicar por local + inclinação + azimute se houver muitas placas.
 - **Uso não comercial:** a API gratuita do Open-Meteo não cobre uso comercial.
-- **PR e sujeira contados duas vezes:** o PR 0,82 é o padrão do PVWatts (que já inclui 2 % de sujeira) e a sujeira simulada é aplicada por cima dele em `geracao_horaria`.
+- **PR e sujeira contados duas vezes:** resolvido na migration `20261203120000`. O PR 0,82 é o padrão do PVWatts (que já inclui 2 % de sujeira), então a perda é só a sujeira além desses 2 % (até 18 %).
 - **Onde:** `supabase/migrations/20261007120000_clima_open_meteo.sql`, `20261008100000_cadastro_edicao.sql`.
 - **Ver:** [PREDICAO-E-SENSORES.md](PREDICAO-E-SENSORES.md) (plano de predição sem estação, seção 9, e o cenário com estação solarimétrica).
 
@@ -75,7 +75,7 @@ Lista de funcionalidades que estão **referenciadas/parcialmente implementadas**
 - Cadastro, Limpeza, Configurações e a importação de leituras mostram mensagem de sucesso; todas as telas têm indicador de carregamento.
 
 ### 12. Limitações das análises
-- **Limpeza pela chuva:** dia com ≥ 5 mm (limiar fixo) lava a placa por completo; vira limpeza parcial, proporcional à chuva, quando houver dado para calibrar. A sujeira continua com taxa (0,2 %/dia) e limite (20 %) fixos.
+- **Limpeza pela chuva:** dia com ≥ 5 mm (limiar fixo) lava a placa por completo; vira limpeza parcial, proporcional à chuva, quando houver dado para calibrar. A sujeira continua com taxa (0,2 %/dia) e limite (20 %, ou 18 % além do PR) fixos.
 - **Recomendação de limpeza:** supõe a perda constante na semana (na verdade cresce 0,2 %/dia) e a chuva em até 3 dias e o retorno em até 30 dias são fixos; o limiar de perda (padrão 10 %) e o da previsão baixa (padrão 60 %) são preferências do dono. Um ADMIN vendo o grupo de outro dono recebe a recomendação com 10 % (a RLS de `usuarios` não mostra a linha do outro dono); o alerta usa o limiar do dono certo.
 - **Média de 5 anos recalculada a cada chamada:** `dashboard_historico` refaz até 5 anos × placas (~1,2 s na visão Ano com 4 placas; cresce com o número de placas). Pré-agregar o estimado por placa e dia numa tabela se a visão Ano ficar lenta.
 - **Acerto da previsão começa vazio:** a primeira previsão é guardada às 21:00 do dia do deploy e só é comparada depois que o dia seguinte termina; até lá o rodapé mostra "acumulando dados". Placa criada depois das 21:00 entra no ciclo seguinte.

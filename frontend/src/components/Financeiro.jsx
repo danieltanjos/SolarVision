@@ -50,7 +50,7 @@ export default function Financeiro({ dataInicio, dataFim, grupoId = null, placaI
         <StatCard
           title="Perdido com sujeira"
           value={valor(formatEnergy(valores?.perdaSujeiraWh))}
-          subtitle={nenhumaTarifa ? "Estimado − real" : `${formatReais(valores?.perdaSujeira)} deixados de economizar`}
+          subtitle={nenhumaTarifa ? "Desde a última limpeza ou chuva forte" : `${formatReais(valores?.perdaSujeira)} deixados de economizar`}
           icon="bi-droplet-half"
           tone="accent"
         />

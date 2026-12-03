@@ -29,8 +29,8 @@ const dataHora = (valor) => new Date(valor).toLocaleString("pt-BR", { timeZone: 
 const diaMes = (valor) => new Date(valor).toLocaleDateString("pt-BR", { timeZone: TIME_ZONE, day: "2-digit", month: "2-digit" });
 const dias = ({ dataInicio, dataFim }) => (Date.parse(dataFim) - Date.parse(dataInicio)) / 864e5;
 const trecho = ({ dataInicio, dataFim }) => `${diaMes(dataInicio)}–${diaMes(dataFim)}`;
-// dashboard_financeiro conta só as horas com real: lá, estimado = real + perdido com sujeira.
-const estimado = (valores) => Number(valores.realWh) + Number(valores.perdaSujeiraWh);
+// dashboard_financeiro conta só as horas com real; estimadaWh é o estimado dessas horas.
+const estimado = (valores) => Number(valores.estimadaWh);
 const desempenhoDe = (valores) => (estimado(valores) ? valores.realWh / estimado(valores) : null);
 // De antes para depois: fração (0,12 = +12%) ou, em pp, a diferença em pontos percentuais; null sem base.
 const variacao = (antes, depois, pp = false) =>
@@ -266,12 +266,19 @@ export default function RelatorioPage() {
     .map((item) => ({ ...item, delta: variacao(item.antes, item.depois, item.pp) }))
     .sort((a, b) => Math.abs((b.delta ?? 0) / (b.pp ? 100 : 1)) - Math.abs((a.delta ?? 0) / (a.pp ? 100 : 1)));
 
-  // Estimado = real + perdido com sujeira (o real separado em medido e simulado).
+  // Estimado = real + perdido com sujeira + o que o medido difere do modelo (o real separado em medido e simulado).
+  // Nas horas simuladas o resto é zero; nas medidas, é a placa de verdade (PR real, sombra, defeito), e pode ser
+  // negativo quando a placa rende mais que o estimado. Menos de 0,5% do estimado é arredondamento.
+  const estimadoWh = estimado(valores) || 0;
+  const restoWh = estimadoWh - realWh - perdaWh;
+  const relevante = (wh) => Math.abs(wh) > 0.005 * estimadoWh;
   const partes = [
     { nome: "Real medido (sensor)", wh: sensorWh, cor: "var(--sv-primary)" },
     { nome: "Real simulado", wh: realWh - sensorWh, cor: "var(--sv-primary-light)" },
-    { nome: "Perdido com sujeira", wh: perdaWh, cor: "var(--sv-accent)" }
+    { nome: "Perdido com sujeira", wh: perdaWh, cor: "var(--sv-accent)" },
+    { nome: "Abaixo do estimado por outras causas (sombra, defeito, PR real)", wh: relevante(restoWh) ? restoWh : 0, cor: "var(--sv-muted)" }
   ].filter((parte) => parte.wh > 0);
+  const acimaDoEstimadoWh = relevante(restoWh) && restoWh < 0 ? -restoWh : 0;
   const totalPartes = partes.reduce((total, parte) => total + parte.wh, 0) || 1;
   const recomendadas = recomendacoes.filter(
     (item) => ids.has(item.placaId) && (item.limpar || (item.perda >= limiar && item.chuvaPrevistaEm))
@@ -420,7 +427,10 @@ export default function RelatorioPage() {
               <div className="sv-card-head">
                 <div>
                   <h2>Para onde foi a energia</h2>
-                  <p>Estimado pelo clima = real + perdido com sujeira.</p>
+                  <p>
+                    Estimado pelo clima = real + perdido com sujeira
+                    {sensorWh > 0 ? " + a diferença entre o medido e o modelo" : ""}.
+                  </p>
                 </div>
               </div>
               <div className="sv-empilhada" aria-hidden="true">
@@ -440,12 +450,19 @@ export default function RelatorioPage() {
                 <li>
                   <span className="sv-dot" style={{ background: "transparent" }} />
                   <div><span>Estimado pelo clima</span></div>
-                  <strong>{formatEnergy(estimado(valores))}</strong>
+                  <strong>{formatEnergy(estimadoWh)}</strong>
                 </li>
+                {acimaDoEstimadoWh ? (
+                  <li>
+                    <span className="sv-dot" style={{ background: "transparent" }} />
+                    <div><span>Medido acima do estimado</span></div>
+                    <strong>{formatEnergy(acimaDoEstimadoWh)}</strong>
+                  </li>
+                ) : null}
               </ul>
               <div className="sv-perda-dia">
                 <small>Perdido com sujeira por dia (cai depois de limpeza ou chuva forte)</small>
-                <Barrinhas valores={points.map((p) => (p.medidaWh != null ? p.estimadaWh - p.medidaWh : null))} />
+                <Barrinhas valores={points.map((p) => p.perdaSujeiraWh)} />
               </div>
               <dl className="sv-mini">
                 <div>
