@@ -39,6 +39,7 @@ test("anônimo não lê dados (RLS)", async () => {
     });
   assert.deepEqual(await (await rest("grupos_solares?select=id")).json(), []);
   assert.ok(!(await rest("rpc/dashboard_resumo", { method: "POST" })).ok);
+  assert.ok(!(await rest("rpc/calendario_estimado", { method: "POST" })).ok);
   assert.ok(!(await rest("alertas?select=id")).ok);
 });
 
@@ -121,11 +122,17 @@ test("pg_cron carrega 5 anos de clima da placa nova e o dashboard estima a gera�
   assert.deepEqual(await api.getDashboardMetrics({ ...mes, grupoId: grupo.id }), daPlaca);
   assert.deepEqual(await api.getDashboardMetrics({ ...mes, placaId: -1 }), []);
 
-  // Real simulado = estimado menos a sujeira (até 20%; a chuva também limpa), antes da limpeza registrada agora há pouco.
+  // Calendário de geração: a mesma energia estimada por dia, pela função leve (calendario_estimado).
+  const calendario = await api.getCalendarioEstimado({ dataInicio: mes.dataInicio, dataFim: mes.dataFim, placaId: placa.id });
+  assert.deepEqual(calendario.map((p) => p.x), daPlaca.map((p) => p.x));
+  assert.ok(calendario.every((p, i) => Math.abs(p.estimadaWh - daPlaca[i].estimadaWh) <= 0.02), "calendário difere do dashboard");
+  assert.deepEqual(await api.getCalendarioEstimado({ dataInicio: mes.dataInicio, dataFim: mes.dataFim, placaId: -1 }), []);
+
+  // Real simulado = estimado menos a sujeira além dos 2% do PR (até 18%; a chuva também limpa), antes da limpeza registrada agora há pouco.
   const antesDaLimpeza = daPlaca.filter((p) => new Date(p.x) < Date.now() - 2 * 864e5 && p.estimadaWh > 0);
   assert.ok(
-    antesDaLimpeza.length > 0 && antesDaLimpeza.every((p) => p.medidaWh <= p.estimadaWh + 0.05 && p.medidaWh >= 0.8 * p.estimadaWh - 0.05),
-    "real deveria ficar entre 80% e 100% do estimado"
+    antesDaLimpeza.length > 0 && antesDaLimpeza.every((p) => p.medidaWh <= p.estimadaWh + 0.05 && p.medidaWh >= 0.82 * p.estimadaWh - 0.05),
+    "real deveria ficar entre 82% e 100% do estimado"
   );
   placa = (await api.listPanels()).find((p) => p.id === placa.id);
   assert.ok(placa.perdaSujeira < 0.001, "placa recém-limpa deveria estar sem perda");
@@ -165,6 +172,13 @@ test("pg_cron carrega 5 anos de clima da placa nova e o dashboard estima a gera�
   const [medida] = await api.getDashboardMetrics(intervalo);
   assert.equal(medida.medidaWh, 1200);
   assert.equal(medida.medidaSensorWh, 1200);
+  // Na hora medida, o perdido com sujeira é a sujeira do modelo (no máximo 18% do estimado), não estimado − medido.
+  const valoresDaHora = await api.getFinanceiro({ dataInicio: hora.toISOString(), dataFim: hora.toISOString(), placaId: placa.id });
+  assert.equal(valoresDaHora.realWh, 1200);
+  assert.equal(valoresDaHora.estimadaWh, medida.estimadaWh);
+  assert.ok(valoresDaHora.perdaSujeiraWh >= 0 && valoresDaHora.perdaSujeiraWh <= 0.18 * medida.estimadaWh + 0.01,
+    `sujeira ${valoresDaHora.perdaSujeiraWh} Wh com estimado ${medida.estimadaWh} Wh`);
+  assert.equal(medida.perdaSujeiraWh, valoresDaHora.perdaSujeiraWh);
   const [ranking] = await api.getRankingPlacas({ ...intervalo, grupoId: grupo.id });
   assert.equal(ranking.kwhKwp, 0.4); // 1200 Wh ÷ 3000 Wp
   assert.equal(ranking.anomalia, false); // grupo de uma placa só
@@ -185,6 +199,13 @@ test("alertas: lista e marca como lido; só lido_em é alterável", async () => 
   assert.ok((await api.listAlertas()).every((a) => a.lidoEm));
   const { error } = await supabase.from("alertas").update({ mensagem: "x" }).eq("id", 0);
   assert.ok(error, "o dono não pode alterar a mensagem");
+
+  // Déficit: o dono verifica a própria placa (a leitura de 1200 W do teste anterior não é falha);
+  // varrer todos os grupos é só do pg_cron, e placa de outro dono (ou inexistente) é recusada.
+  const periodo = { dataInicio: new Date(Date.now() - 3 * 864e5).toISOString(), dataFim: new Date().toISOString() };
+  assert.equal(typeof (await api.verificarDeficit(placa.id, periodo)), "number");
+  assert.ok((await supabase.rpc("gerar_alertas_deficit", { data_inicio: periodo.dataInicio, data_fim: periodo.dataFim })).error);
+  await assert.rejects(api.verificarDeficit(-1, periodo));
 });
 
 test("erros chegam traduzidos", async () => {
@@ -192,6 +213,106 @@ test("erros chegam traduzidos", async () => {
   assert.match(granularidade, /Granularidade inválida/);
   const nomeEmBranco = await api.createGroup({ nome: "   ", status: "ATIVO" }).catch(api.extractErrorMessage);
   assert.equal(nomeEmBranco, "Dados inválidos.");
+});
+
+test("eventos de uso: o app só grava, ninguém lê pela API, e o opt-out fica no perfil", async () => {
+  // event_name fora do catálogo de propósito: se o coletor levar este evento, a Silver o rejeita.
+  const evento = { event_id: `e2e-${sufixo}`, event_name: "e2e_teste", event_ts: new Date().toISOString(), params: {}, items: [] };
+  await api.enviarEventos([evento]);
+  const lidos = await supabase.from("eventos_coletados").select("id").limit(1);
+  assert.ok(lidos.error || lidos.data.length === 0);
+
+  const anonimo = await fetch(`${process.env.VITE_SUPABASE_URL}/rest/v1/eventos_coletados`, {
+    method: "POST",
+    headers: { apikey: process.env.VITE_SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json", Prefer: "return=minimal" },
+    body: JSON.stringify([{ evento: { ...evento, event_id: `e2e-anon-${sufixo}` } }])
+  });
+  assert.equal(anonimo.status, 201); // as telas de login e de criar conta enviam sem sessão
+  await assert.rejects(api.enviarEventos([{ event_name: "page_view" }])); // sem event_id: não é evento
+
+  const perfil = await api.getCurrentUser();
+  assert.equal(perfil.rastreamento, true);
+  await api.salvarPerfil(perfil.id, { rastreamento: false });
+  assert.equal((await api.getCurrentUser()).rastreamento, false);
+  await api.salvarPerfil(perfil.id, { rastreamento: true });
+});
+
+test("BI do datalake: só ADMIN lê bi_exportacoes", async () => {
+  // a conta do teste é USER: a RLS devolve vazio, e o anônimo nem tem permissão
+  const { data, error } = await supabase.from("bi_exportacoes").select("nome");
+  assert.ifError(error);
+  assert.deepEqual(data, []);
+  assert.equal(await api.getBiExportacao("bi"), null);
+  const anonimo = await fetch(`${process.env.VITE_SUPABASE_URL}/rest/v1/bi_exportacoes?select=nome`, {
+    headers: { apikey: process.env.VITE_SUPABASE_PUBLISHABLE_KEY }
+  });
+  assert.ok(!anonimo.ok);
+});
+
+test("BI do datalake: ADMIN lê (com E2E_ADMIN_EMAIL e E2E_ADMIN_SENHA)", { skip: !process.env.E2E_ADMIN_EMAIL }, async () => {
+  const admin = createClient(process.env.VITE_SUPABASE_URL, process.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+    { auth: { persistSession: false } });
+  const login = await admin.auth.signInWithPassword({ email: process.env.E2E_ADMIN_EMAIL, password: process.env.E2E_ADMIN_SENHA });
+  assert.ifError(login.error);
+  // a conta é mesmo ADMIN: sem isso, o select abaixo também passaria para um USER (que lê vazio, sem erro)
+  const perfil = await admin.from("usuarios").select("role").single();
+  assert.ifError(perfil.error);
+  assert.equal(perfil.data.role, "ADMIN");
+  const { data, error } = await admin.from("bi_exportacoes").select("nome, gerado_em");
+  assert.ifError(error);
+  // o que existe aparece para o ADMIN: depois da primeira execução do datalake, 'bi' e 'mapa_calor'
+  assert.ok(data.every((linha) => ["bi", "mapa_calor"].includes(linha.nome)));
+  await admin.auth.signOut();
+});
+
+test("gateway SunSpec: token do dono, lote do gateway, canal ligado à placa (regras em ingestao.sql)", async () => {
+  // O gateway chama a RPC como o gateway/ faz: publishable key + token no cabeçalho, sem sessão.
+  const enviar = (lote, token) =>
+    fetch(`${process.env.VITE_SUPABASE_URL}/rest/v1/rpc/ingerir_leituras`, {
+      method: "POST",
+      headers: { apikey: process.env.VITE_SUPABASE_PUBLISHABLE_KEY, "x-sv-token": token, "Content-Type": "application/json" },
+      body: JSON.stringify({ lote })
+    });
+  const sn = `E2E${sufixo}`;
+  const amostra = (minutosAtras, wh) => ({
+    lido_em: new Date(Date.now() - minutosAtras * 60000).toISOString(),
+    fonte: { endereco: "127.0.0.1:502", unidade: 1, base: 40000 },
+    modelos: {
+      1: { Mn: "Hoymiles", Md: "HMS-2000-4T", SN: sn },
+      101: { W: 300, W_SF: 0, WH: 1000 + wh, WH_SF: 0, St: 4 },
+      160: { DCW_SF: 0, DCWH_SF: 0, N: 1, module: [{ ID: 1, IDStr: "PV1", DCW: 310, DCWH: 5000 + wh, DCSt: 4 }] }
+    }
+  });
+  const nome = `e2e-${sufixo}`;
+  const lote = { versao: "1.0", gateway: { id: nome, software: "sv-gateway-sunspec@0.1.0" }, amostras: [amostra(10, 0), amostra(5, 25)] };
+
+  const token = await api.criarGateway(grupo.id, nome);
+  assert.match(token, /^svg_[0-9a-f]{64}$/);
+  assert.equal((await enviar(lote, `svg_${"0".repeat(64)}`)).status, 401);
+
+  const resposta = await enviar(lote, token);
+  assert.equal(resposta.status, 200);
+  assert.deepEqual(await resposta.json(), { aceitas: 2, repetidas: 0, rejeitadas: [], canais_sem_placa: [`${sn}:1`] });
+
+  const [gateway] = (await api.listGateways()).filter((g) => g.nome === nome);
+  assert.equal(gateway.grupoId, grupo.id);
+  assert.equal(gateway.canais.length, 1);
+  assert.equal("token_hash" in gateway, false);
+  await api.vincularCanal(gateway.canais[0].id, placa.id);
+  // 25 Wh DC × eficiência do intervalo (25 Wh AC ÷ 25 Wh DC = 1); o banco recalcula ao ligar o canal.
+  const { data: leituras } = await supabase.from("leituras_medidas").select("energia_wh, metodo").eq("canal_id", gateway.canais[0].id);
+  assert.equal(leituras.reduce((soma, l) => soma + l.energia_wh, 0), 25);
+  assert.ok(leituras.every((l) => l.metodo === "ACUMULADOR"));
+
+  // o anônimo não lê nada do gateway; trocar o token derruba o antigo
+  const anonimo = await fetch(`${process.env.VITE_SUPABASE_URL}/rest/v1/leituras_medidas?select=canal_id`, {
+    headers: { apikey: process.env.VITE_SUPABASE_PUBLISHABLE_KEY }
+  });
+  assert.ok(!anonimo.ok);
+  await api.novoTokenGateway(gateway.id);
+  assert.equal((await enviar(lote, token)).status, 401);
+  await api.excluirGateway(gateway.id);
+  assert.ok(!(await api.listGateways()).some((g) => g.id === gateway.id));
 });
 
 test("edita e exclui grupo, placa e limpeza", async () => {

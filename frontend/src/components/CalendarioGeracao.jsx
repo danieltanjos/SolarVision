@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import Chart from "react-apexcharts";
-import { getDashboardMetrics } from "../lib/api";
+import { getCalendarioEstimado } from "../lib/api";
 import { calendarioAno } from "../lib/historico";
 import { rangeFor, toSaoPaulo } from "../lib/periodo";
 import { formatEnergy } from "../lib/power";
@@ -15,18 +15,22 @@ const SEM_DADO = "rgba(127, 145, 163, 0.12)";
 export default function CalendarioGeracao({ grupoId = null, placaId = null }) {
   const [ano, setAno] = useState(() => toSaoPaulo(new Date()).getUTCFullYear());
   const [grade, setGrade] = useState(null);
+  const [erro, setErro] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
 
+  // Falha de rede ou do banco vira aviso com "Tentar de novo", e não "Sem estimativa".
   useEffect(() => {
     let ativo = true;
     setGrade(null);
-    getDashboardMetrics({ granularidade: "dia", ...rangeFor("ano", new Date(Date.UTC(ano, 0, 1))), grupoId, placaId }).then(
+    setErro(false);
+    getCalendarioEstimado({ ...rangeFor("ano", new Date(Date.UTC(ano, 0, 1))), grupoId, placaId }).then(
       (data) => ativo && setGrade(calendarioAno(data)),
-      () => ativo && setGrade(calendarioAno([]))
+      () => ativo && setErro(true)
     );
     return () => {
       ativo = false;
     };
-  }, [ano, grupoId, placaId]);
+  }, [ano, grupoId, placaId, tentativa]);
 
   const maior = Math.max(0, ...(grade ?? []).flat());
   // Faixas a partir de > 0: dia sem dado (null) não cai em nenhuma e fica com a cor SEM_DADO.
@@ -79,7 +83,15 @@ export default function CalendarioGeracao({ grupoId = null, placaId = null }) {
         </div>
       </div>
 
-      {grade === null ? (
+      {erro ? (
+        <div className="sv-empty" style={{ minHeight: 320 }} role="alert">
+          <i className="bi bi-exclamation-triangle" />
+          <p>Não foi possível carregar o calendário.</p>
+          <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setTentativa((t) => t + 1)}>
+            Tentar de novo
+          </button>
+        </div>
+      ) : grade === null ? (
         <div className="sv-empty" style={{ minHeight: 320 }}>
           <div className="spinner-border text-primary" role="status" />
         </div>

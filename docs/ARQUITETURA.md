@@ -10,7 +10,7 @@ Documento de arquitetura do SolarVision. Trata da estrutura do sistema, da segur
 
 ## 1. Visão geral
 
-SolarVision é uma SPA React hospedada na **Vercel** que usa o **Supabase** como backend completo. Não existe servidor de aplicação próprio: a regra de acesso fica no banco (RLS) e as agregações em funções SQL.
+SolarVision é uma SPA React hospedada na **Vercel** que usa o **Supabase** como backend completo. Não existe servidor de aplicação próprio: a regra de acesso fica no banco (RLS) e as agregações em funções SQL. O que é pesado demais para o banco (o datalake em PySpark e os modelos de ML) roda em lote no **GitHub Actions**, lê do Supabase e devolve o resultado em tabelas que o app lê.
 
 ```mermaid
 flowchart LR
@@ -26,6 +26,11 @@ flowchart LR
         gql["pg_graphql<br/>/graphql/v1"]
         db[("PostgreSQL<br/>tabelas + RLS")]
         cron["pg_cron"]
+        storage[("Storage<br/>bucket datalake")]
+    end
+
+    subgraph gh["GitHub Actions (todo dia)"]
+        lake["datalake/ em Docker<br/>PySpark + Spark ML"]
     end
 
     meteo["Open-Meteo<br/>archive + forecast API"]
@@ -38,6 +43,9 @@ flowchart LR
     auth -.->|trigger criar_perfil_usuario| db
     cron -->|sincronizar_clima a cada minuto<br/>guardar_previsao às 21:00| db
     db -->|extensão http| meteo
+    db -->|eventos, placas, clima, leituras| lake
+    lake <-->|landing de uso| storage
+    lake -->|BI, mapa de calor, previsões| db
 ```
 
 | Componente | Responsabilidade |
@@ -49,6 +57,8 @@ flowchart LR
 | pg_cron + extensão `http` | Job `sincronizar-clima`, a cada minuto: busca o clima e a chuva das placas no Open-Meteo (seção 5); job `guardar-previsao`, às 21:00 de São Paulo: guarda a previsão de amanhã para medir o acerto; job `gerar-alertas`, às 07:00 de São Paulo: grava os alertas do dia (`gerar_alertas()`) |
 | pg_graphql (`/graphql/v1`) | GraphQL nativo do Supabase sobre as mesmas tabelas (substitui o Spring GraphQL) |
 | Open-Meteo | API externa de clima, gratuita e sem chave: histórico (reanálise) e previsão por hora |
+| Storage (`/storage/v1`) | Bucket privado `datalake`: a landing dos eventos de uso, o dado bruto do datalake (só a service key lê e grava) |
+| GitHub Actions | Além do CI, os jobs diários do datalake: **Previsão de energia** (`previsao-energia.yml`) e **Datalake de uso** (`datalake-uso.yml`), com a service key no secret `SUPABASE_SERVICE_KEY` (seção 8) |
 
 ### Preparação do ambiente
 
@@ -149,7 +159,7 @@ Sem JWT a requisição usa o papel `anon`, que não tem nenhuma política RLS: l
 
 Os dados mocados do CSV (e o job que os deslocava para hoje) saíram do banco. A geração tem duas séries, ambas calculadas por hora e por placa na view `geracao_horaria`:
 
-- **Real** - nas horas já completas: a energia **medida** das leituras importadas (seção 5.2), se a hora tiver leituras; senão, **simulada** = estimado × (1 − perda por sujeira). A perda (`perda_sujeira_em`) cresce 0,2 %/dia, até 20 %, desde o evento mais recente que limpou a placa: limpeza registrada, chuva que lava (seção 5.1) ou a data de instalação; sem nenhum deles, está no limite.
+- **Real** - nas horas já completas: a energia **medida** das leituras importadas (seção 5.2), se a hora tiver leituras; senão, **simulada** = estimado × (1 − perda por sujeira). A sujeira cresce 0,2 %/dia, até 20 %, desde o evento mais recente que limpou a placa: limpeza registrada, chuva que lava (seção 5.1) ou a data de instalação; sem nenhum deles, está no limite. A perda (`perda_sujeira_em`) é essa sujeira menos os 2 % que o PR 0,82 já desconta (o PR é o padrão do PVWatts, cujas perdas incluem 2 % de sujeira): zero nos primeiros 10 dias depois de lavar e até 18 % em relação ao estimado (migration `20261203120000`).
 - **Estimada** - calculada a partir do clima do local de cada placa, com a previsão do tempo:
 
 ```mermaid
@@ -191,7 +201,7 @@ Todas sobre `geracao_horaria`, executáveis só por `authenticated` e filtradas 
 
 | Função | O que devolve |
 |---|---|
-| `dashboard_financeiro(data_inicio, data_fim, grupo, placa)` | Energia real, economia em R$ (real × `tarifa_kwh`, só grupos com tarifa), perda por sujeira em kWh e R$ (estimado − real nas horas com real) e quantas placas estão sem tarifa |
+| `dashboard_financeiro(data_inicio, data_fim, grupo, placa)` | Energia real, economia em R$ (real × `tarifa_kwh`, só grupos com tarifa), estimado das horas com real (`estimadaWh`), perda por sujeira em kWh e R$ (nas horas simuladas, estimado − real; nas medidas, estimado × perda do modelo, sem somar à sujeira a diferença entre o modelo e o medido) e quantas placas estão sem tarifa |
 | `recomendacoes_limpeza()` | Por placa: perda atual, kWh e R$ perdidos na próxima semana sem limpar (estimado da previsão × perda atual), chuva que lava prevista, em quantos dias a limpeza (`custo_limpeza`) se paga e a decisão: limpar se perda ≥ o `limiar_limpeza` do dono (padrão 10 %), sem chuva que lava nos próximos 3 dias e sem custo informado ou pagando-se em até 30 dias; `motivo` em texto |
 | `dashboard_historico(granularidade, data_inicio, data_fim, grupo, placa)` | Média, mínimo e máximo do **estimado** (só o clima) da mesma janela nos 5 anos anteriores, com os mesmos `x` do `dashboard_metricas`; um ano só entra se todas as placas têm clima na janela inteira (o 5º costuma ser parcial) |
 | `acerto_previsao(dias, grupo, placa)` | Por dia encerrado: a previsão guardada na véspera em `previsoes_diarias` (job `guardar-previsao`, 21:00 de São Paulo) x o estimado com o clima que aconteceu |
@@ -231,3 +241,44 @@ Todas sobre `geracao_horaria`, executáveis só por `authenticated` e filtradas 
 - **Integração externa dentro do banco.** O clima é buscado pelo próprio PostgreSQL (`http` + pg_cron), então continua tudo em migrations aplicadas pelo CI (ver [DECISOES-TECNICAS.md](DECISOES-TECNICAS.md#7-geração-estimada-pelo-clima-open-meteo)).
 - **Formato JSON preservado.** `lib/api.js` usa aliases para que as telas recebam os mesmos campos da API antiga.
 - **Um projeto Supabase para QA e produção.** Simplifica o ambiente acadêmico; o custo é dado compartilhado entre os ambientes (ver [DECISOES-TECNICAS.md](DECISOES-TECNICAS.md)).
+
+---
+
+## 8. Datalake de uso (BI do produto)
+
+Além do monitoramento solar, o SolarVision mede o próprio uso: o app gera eventos (20 no catálogo de [datalake/docs/CONTRATO_EVENTO.md](../datalake/docs/CONTRATO_EVENTO.md)), um datalake medalhão em PySpark os transforma em indicadores e um modelo de ML, e o resultado volta para o app. É a aplicação do projeto-modelo de engenharia de dados do professor ao nosso produto; viabilidade e impacto em [VIABILIDADE-MVP.md](VIABILIDADE-MVP.md).
+
+```mermaid
+flowchart LR
+    subgraph prod["Produção"]
+        spa["SPA<br/>lib/tracking.js"] -->|insert em lotes| tab[("eventos_coletados<br/>só insert")]
+    end
+    subgraph lake["datalake/ (Docker; todo dia no GitHub Actions)"]
+        col["coletor/coletar_supabase.py<br/>(service key)"]
+        baixa["coletor/baixar_landing.py"] --> land[("landing<br/>S3 local (floci)")]
+        ger["gerador/ (sintético, só local)"] --> land
+        land --> bronze["Bronze"] --> silver["Silver"] --> gold["Golds + Spark ML"]
+        gold --> exp["exportar_bi.py<br/>exportar_mapa_calor.py"]
+    end
+    tab --> col
+    col -->|landing/ app-*.jsonl| sto[("Storage do Supabase<br/>bucket datalake")]
+    sto --> baixa
+    exp -->|bi_exportacoes| painel["/app/uso e mapa de calor<br/>(ADMIN)"]
+```
+
+| Peça | Onde | Papel |
+|---|---|---|
+| Tracker | `frontend/src/lib/tracking.js`, `components/RastreadorDeTelas.jsx` | `page_view`, scroll, cliques com `data-heat` e os eventos de cada tela; `user_id` pseudonimizado (hash); fila enviada a cada 5 s; opt-out |
+| Tabela coletora | `supabase/migrations/20261125090000_coletor_eventos.sql` | `eventos_coletados` (jsonb): insert para `anon` e `authenticated`, sem select; `usuarios.rastreamento` (opt-out) |
+| Coletor | `datalake/coletor/coletar_supabase.py` | Lê os eventos novos com a service key, grava a landing no Storage (bucket `datalake`) no layout do contrato e só então os apaga da tabela |
+| Landing local | `datalake/coletor/baixar_landing.py` | Traz do Storage para o S3 local o que ainda não está lá, antes do pipeline |
+| Agendamento | `.github/workflows/datalake-uso.yml` | Todo dia às 06h30 de Brasília: coleta, baixa a landing, roda o medalhão do zero e publica em `bi_exportacoes` |
+| Datalake | `datalake/pipeline/` | Bronze (proveniência), Silver (dedup, validação com motivo, sessões, identity stitching, itens), Golds de funil, engajamento, aquisição/retenção, ML e mapa de calor |
+| Console | `datalake/explorador/` | S3, catálogo, jobs, workflows e SQL sobre a Gold (http://localhost:8501) |
+| Painel | `frontend/src/pages/UsoPlataformaPage.jsx`, `components/MapaCalor.jsx` | KPIs, funil, retenção por canal, uso das telas, buscas sem resultado, modelo e segmentos; manchas de calor sobre a tela |
+
+Decisões:
+- **O banco não valida o conteúdo do evento.** Só barra o que não é evento ou passa de 8 KB; validar é trabalho da Silver, que separa o inválido com motivo.
+- **Só agregados saem do datalake.** O BI e o mapa de calor não têm linha por pessoa nem por sessão.
+- **O Storage guarda só o bruto.** Bronze, Silver e Gold se refazem da landing a cada execução, então o Spark trabalha no S3 local, que é rápido, e o Storage do plano gratuito (1 GB) só recebe arquivos pequenos de JSON Lines.
+- **O pipeline não importa o gerador.** Os dois compartilham só o contrato, como no projeto-modelo.

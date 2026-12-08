@@ -1,0 +1,74 @@
+name: Datalake de uso
+# Coleta os eventos de uso do app para a landing no Storage do Supabase (bucket datalake), refaz o medalhão
+# (workflow medalhao do datalake) a partir dela e publica o BI e o mapa de calor em bi_exportacoes, que o
+# painel "Uso da plataforma" do ADMIN lê. O S3 (floci) começa vazio a cada execução: o dado bruto fica no
+# Storage, e Bronze, Silver e Gold se refazem dele.
+on:
+  schedule:
+    - cron: '30 9 * * *' # todo dia às 06h30 de Brasília, depois da previsão de energia
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: datalake-uso
+env:
+  SUPABASE_URL: https://skfguameoeklepcjnqth.supabase.co
+  # Secret do repositório; o docker-compose.segredo.yml o entrega ao contêiner em /run/secrets.
+  SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+jobs:
+  medalhao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: datalake
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir a chave e o bucket datalake
+        id: bucket
+        run: |
+          if [ -z "$SUPABASE_SERVICE_KEY" ]; then
+            echo "::error::falta o secret SUPABASE_SERVICE_KEY do repositório"
+            exit 1
+          fi
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' "$SUPABASE_URL/storage/v1/bucket/datalake" \
+            -H "apikey: $SUPABASE_SERVICE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_KEY")
+          if [ "$codigo" = 200 ]; then
+            echo "pronto=true" >> "$GITHUB_OUTPUT"
+          elif [ "$codigo" = 400 ] || [ "$codigo" = 404 ]; then
+            echo "::warning::o bucket datalake ainda não existe (a migration sobe na ida develop -> qa); nada a coletar"
+          else
+            echo "::error::o Storage do Supabase respondeu $codigo à consulta do bucket datalake"
+            exit 1
+          fi
+      - name: Construir a imagem e subir o S3 (floci)
+        if: steps.bucket.outputs.pronto == 'true'
+        run: |
+          docker compose build app
+          docker compose up -d floci
+          for i in $(seq 30); do curl -s -o /dev/null http://localhost:4566 && break; sleep 2; done
+      - name: Coletar os eventos novos para a landing do Storage
+        if: steps.bucket.outputs.pronto == 'true'
+        run: >-
+          docker compose -f docker-compose.yml -f docker-compose.segredo.yml
+          run --rm -e SUPABASE_URL app python coletor/coletar_supabase.py
+      - name: Baixar a landing do Storage para o S3
+        id: landing
+        if: steps.bucket.outputs.pronto == 'true'
+        run: |
+          saida=$(docker compose -f docker-compose.yml -f docker-compose.segredo.yml \
+            run --rm -e SUPABASE_URL app python coletor/baixar_landing.py)
+          echo "$saida"
+          arquivos=$(echo "$saida" | sed -n 's/^landing do Storage: \([0-9]*\) arquivos.*/\1/p')
+          if [ "${arquivos:-0}" -gt 0 ]; then
+            echo "tem_eventos=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::a landing ainda não tem eventos de uso real; o BI fica como está"
+          fi
+      - name: Bronze, Silver, Gold e o BI (workflow medalhao)
+        if: steps.landing.outputs.tem_eventos == 'true'
+        run: >-
+          docker compose -f docker-compose.yml -f docker-compose.segredo.yml
+          run --rm -e SUPABASE_URL app python pipeline/rodar_tudo.py --workflow medalhao
+      - name: Desligar o datalake
+        if: always() && steps.bucket.outputs.pronto == 'true'
+        run: docker compose down

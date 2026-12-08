@@ -34,6 +34,10 @@ jobs:
         working-directory: frontend
       - name: Teste de ponta a ponta
         run: node --test supabase/tests/e2e.mjs
+        env:
+          # Conta ADMIN de demonstração: sem os secrets, o teste da leitura do BI pelo ADMIN é pulado.
+          E2E_ADMIN_EMAIL: ${{ secrets.E2E_ADMIN_EMAIL }}
+          E2E_ADMIN_SENHA: ${{ secrets.E2E_ADMIN_SENHA }}
   manter-ativo:
     # O plano free do Supabase pausa o projeto após 7 dias sem requisições.
     if: github.event_name != 'push'

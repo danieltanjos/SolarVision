@@ -1,6 +1,6 @@
 # SolarVision
 
-Sistema web para monitoramento de energia solar: SPA em React + Vite hospedada na **Vercel** e **Supabase** como backend completo (Auth, API REST gerada pelo PostgREST, funções SQL/RPC, PostgreSQL e pg_cron). A geração é **estimada a partir do clima real** ([Open-Meteo](https://open-meteo.com/)): ao cadastrar uma placa com local e especificações, o próprio banco carrega 5 anos de clima horário e a previsão dos próximos 7 dias. A geração **real** vem das leituras importadas por CSV nas horas que as têm e, nas demais, é simulada (o estimado menos a perda por sujeira desde a última limpeza, chuva que lavou a placa ou instalação). Sobre isso o app mostra economia em R$, recomendação de limpeza, a média de 5 anos do clima, o acerto da previsão e o ranking das placas. Cada usuário só vê as próprias usinas.
+Sistema web para monitoramento de energia solar: SPA em React + Vite hospedada na **Vercel** e **Supabase** como backend completo (Auth, API REST gerada pelo PostgREST, funções SQL/RPC, PostgreSQL e pg_cron). A geração é **estimada a partir do clima real** ([Open-Meteo](https://open-meteo.com/)): ao cadastrar uma placa com local e especificações, o próprio banco carrega 5 anos de clima horário e a previsão dos próximos 7 dias. A geração **real** vem do gateway SunSpec, que lê os microinversores a cada 5 minutos ([INTEGRACAO-LEITURAS.md](docs/INTEGRACAO-LEITURAS.md)), ou das leituras importadas por CSV, nas horas que as têm; nas demais, é simulada (o estimado menos a perda por sujeira desde a última limpeza, chuva que lavou a placa ou instalação). Sobre isso o app mostra economia em R$, recomendação de limpeza, a média de 5 anos do clima, o acerto da previsão e o ranking das placas. Cada usuário só vê as próprias usinas.
 
 > Até a migração, o backend era uma API Spring Boot (Java 25, JWT, GraphQL, gRPC, Flyway, Swagger) orquestrada com Docker Compose. Esse código foi removido; o histórico está no Git e em [`docs/QUALIDADE-E-TESTES.md`](docs/QUALIDADE-E-TESTES.md).
 
@@ -13,6 +13,7 @@ SolarVision/
 │   ├── migrations/        # schema, RLS, triggers, view e funções RPC, clima (Open-Meteo) e jobs pg_cron
 │   ├── seed/              # CSV de leituras do Fotovoltaica-UFSC (não é carregado; usado na validação do modelo)
 │   └── tests/             # teste de ponta a ponta (e2e.mjs)
+├── datalake/              # datalake de uso (BI): coletor, gerador, PySpark medalhão, Spark ML, explorador (Docker)
 └── docs/                  # documentação técnica
     └── validacao/         # validação do modelo de geração contra leituras reais
 ```
@@ -113,6 +114,20 @@ Os dois ambientes usam **o mesmo projeto Supabase** (`skfguameoeklepcjnqth`): QA
 Para reproduzir, em `frontend`: `npm ci`, `npm test` e `npm run build`. Ponta a ponta, na raiz: `node --env-file=frontend/.env.local --test supabase/tests/e2e.mjs`.
 
 **Histórico (versão Spring Boot/Docker):** a estratégia de qualidade, os 38 testes do backend (21 deles adicionados nessa etapa), os 6 roteiros funcionais integrados (`docs/testes-integrados.cjs`) e as evidências foram produzidos antes da migração e ficam como registro em [estratégia e casos de teste](docs/QUALIDADE-E-TESTES.md), [resultados](docs/evidencias/resultado.json) e no [PDF de qualidade e testes](SolarVision_Qualidade_e_Testes.pdf). Os testes Java saíram junto com o backend.
+
+## Datalake de uso (BI do produto)
+
+O app registra como é usado (`frontend/src/lib/tracking.js`, 20 eventos, com opt-out em Configurações) numa tabela que só aceita insert (`eventos_coletados`). Em `datalake/`, um datalake medalhão em PySpark (Docker, S3 emulado), baseado no projeto-modelo do professor, responde ao funil de ativação, ao engajamento, à aquisição e retenção e à previsão de ativação (Spark ML), e devolve o resultado ao app: página **Uso da plataforma** e **mapa de calor**, só para ADMIN. Um segundo workflow, `previsao_energia`, treina com o CSV real da UFSC a correção da física e publica a previsão da semana de cada placa no card "Previsão de geração" ([datalake/docs/PREVISAO_ENERGIA.md](datalake/docs/PREVISAO_ENERGIA.md)).
+
+```bash
+cd datalake
+docker compose up -d floci
+docker compose run --rm app python gerador/gerar_eventos.py        # uso sintético
+.\segredo.ps1 run --rm app python coletor/coletar_supabase.py     # eventos reais (service key: datalake/SETUP.md)
+docker compose run --rm app python pipeline/rodar_tudo.py --limpar # Bronze → Silver → Golds → frontend/public/bi
+```
+
+Detalhes: [datalake/README.md](datalake/README.md), [relatório](datalake/RELATORIO.md) e [viabilidade do MVP](docs/VIABILIDADE-MVP.md).
 
 ## Documentação técnica
 

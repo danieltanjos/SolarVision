@@ -1,7 +1,10 @@
 import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import AppShell from "./components/AppShell";
+import AdminRoute from "./components/AdminRoute";
+import LimiteDeErro from "./components/LimiteDeErro";
 import ProtectedRoute from "./components/ProtectedRoute";
+import RastreadorDeTelas from "./components/RastreadorDeTelas";
 import { useAuth } from "./context/AuthContext";
 
 const CadastroPage = lazy(() => import("./pages/CadastroPage"));
@@ -13,6 +16,7 @@ const MonitoringPage = lazy(() => import("./pages/MonitoringPage"));
 const RegisterPage = lazy(() => import("./pages/RegisterPage"));
 const RelatorioPage = lazy(() => import("./pages/RelatorioPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const UsoPlataformaPage = lazy(() => import("./pages/UsoPlataformaPage"));
 
 function RouteFallback() {
   return (
@@ -39,6 +43,8 @@ function Landing() {
 
 export default function App() {
   return (
+    <>
+    <RastreadorDeTelas />
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route
@@ -108,6 +114,18 @@ export default function App() {
           )}
         />
         <Route
+          path="uso"
+          element={(
+            <AdminRoute>
+              <LimiteDeErro mensagem="Não foi possível mostrar o uso da plataforma.">
+                <LazyPage>
+                  <UsoPlataformaPage />
+                </LazyPage>
+              </LimiteDeErro>
+            </AdminRoute>
+          )}
+        />
+        <Route
           path="configuracoes"
           element={(
             <LazyPage>
@@ -119,5 +137,6 @@ export default function App() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }

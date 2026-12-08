@@ -1,0 +1,29 @@
+# Copie para gateway.toml (fora do git) e ajuste.
+
+[gateway]
+id = "casa-telhado-norte"        # minúsculo, sem espaço: identifica o gateway no SolarVision
+intervalo_s = 300                # leitura a cada 5 min, alinhada ao relógio (o DTU renova a cada 5 ou 15 min)
+fila = "fila"                    # lotes ainda não enviados (sobrevivem a queda de internet e de energia)
+
+# Sem a seção [solarvision], os lotes são gravados na pasta [saida] (útil para testar e para a demonstração).
+# [solarvision]
+# url = "https://skfguameoeklepcjnqth.supabase.co"
+# apikey = "sb_publishable_..."  # a publishable key (pública)
+# token = "svg_..."              # token do gateway, criado no app; ou na variável SV_GATEWAY_TOKEN
+
+[saida]
+pasta = "saida"
+
+# Um DTU Hoymiles ou uma ECU APsystems na rede local, por Modbus TCP.
+[[fonte]]
+host = "127.0.0.1"               # o IP do DTU/ECU; aqui, o simulador (python -m simulador)
+porta = 5020                     # 502 no equipamento real
+unidades = "descobrir"           # procura de 1 a 247; ou a lista, ex.: [1, 2, 3]
+timeout_s = 0.5
+
+# Por RS485 (Modbus RTU), com um conversor USB-RS485:
+# [[fonte]]
+# serial = "/dev/ttyUSB0"
+# baud = 9600
+# paridade = "N"
+# unidades = [1, 2]
