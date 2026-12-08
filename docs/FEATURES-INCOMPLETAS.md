@@ -90,12 +90,17 @@ Lista de funcionalidades que estão **referenciadas/parcialmente implementadas**
 - **Clima do treino ≠ clima da previsão** e **um sistema só de referência**, como no modelo de déficit.
 - **Onde:** `datalake/workflows/previsao_energia.json`, `datalake/pipeline/gold_previsao_energia.py`, `supabase/migrations/20261125090200_previsoes_ml.sql`, `frontend/src/components/PrevisaoSemana.jsx`.
 
+### 14. Planos da landing page (vitrine)
+- **Estado atual:** a landing page (`/`) mostra os três planos da apresentação, por faixa de placas cadastradas (Essencial, menos de 1.000; Profissional, de 1.000 a 5.000; Escala, mais de 5.000), todos com os mesmos recursos e sem preço na página. É só apresentação: os três botões levam ao cadastro normal.
+- **Falta:** o plano do usuário no banco, a faixa de placas de cada plano aplicada no cadastro (hoje qualquer conta cadastra quantas quiser), o preço de cada faixa, a cobrança (gateway de pagamento) e a tela para trocar de plano.
+- **Onde:** `frontend/src/pages/LandingPage.jsx` (`PLANOS`), nova migration em `supabase/migrations/`, `frontend/src/pages/SettingsPage.jsx`.
+
 ---
 
 ## Baixa prioridade (polimento)
 
 ### 11. Testes ausentes
-- **Estado atual:** 107 testes de utilitários do frontend (`node --test`), os testes do datalake em pytest (no Docker), os do gateway SunSpec em pytest (job `gateway`), o teste da ingestão de leituras num Postgres do Supabase vazio (`supabase/tests/ingestao.sql`, job `banco`) e 14 testes de ponta a ponta de `lib/api.js` contra o Supabase (`supabase/tests/e2e.mjs`: RLS por dono, cadastros, edição/exclusão, recarga do clima, carga pelo pg_cron, valores do período, recomendação, leituras importadas, ranking, média de 5 anos, acerto da previsão, alertas e preferências do usuário, déficit, rastreamento de uso, BI e um lote do gateway). O do BI lido pelo ADMIN só roda com os secrets `E2E_ADMIN_EMAIL` e `E2E_ADMIN_SENHA`.
+- **Estado atual:** 111 testes de utilitários do frontend (`node --test`), os testes do datalake em pytest (no Docker), os do gateway SunSpec em pytest (job `gateway`), o teste da ingestão de leituras num Postgres do Supabase vazio (`supabase/tests/ingestao.sql`, job `banco`) e 14 testes de ponta a ponta de `lib/api.js` contra o Supabase (`supabase/tests/e2e.mjs`: RLS por dono, cadastros, edição/exclusão, recarga do clima, carga pelo pg_cron, valores do período, recomendação, leituras importadas, ranking, média de 5 anos, acerto da previsão, alertas e preferências do usuário, déficit, rastreamento de uso, BI e um lote do gateway). O do BI lido pelo ADMIN só roda com os secrets `E2E_ADMIN_EMAIL` e `E2E_ADMIN_SENHA`.
 - **Falta:** testes das telas (ex.: Playwright contra a URL de QA) e testes isolados do resto do banco (o `ingestao.sql` cobre só a ingestão; ex.: pgTAP).
 
 Polimentos resolvidos: o status do grupo na Home usa o selo (`StatusBadge`, desde o redesign) e a placa do formulário de limpeza volta ao vazio depois de salvar (rodada de análises).
@@ -118,6 +123,7 @@ Polimentos resolvidos: o status do grupo na Home usa o selo (`StatusBadge`, desd
 | 10 | Loading + feedback de sucesso | Média | Front | Resolvido |
 | 12 | Limitações das análises (chuva, histórico, acerto) | Média | Banco | Pendente |
 | 13 | Previsão de energia por ML | Média | Datalake + Banco + Front | Resolvido (falta calibrar por placa) |
+| 14 | Planos da landing page: limites e cobrança | Média | Front + Banco + Pagamento | Pendente (só vitrine) |
 | 11 | Testes ausentes | Baixa | Front + Banco | Pendente |
 
 ## Resolvidos na rodada de análises (`feat/analises`)
