@@ -90,9 +90,9 @@ Lista de funcionalidades que estão **referenciadas/parcialmente implementadas**
 - **Clima do treino ≠ clima da previsão** e **um sistema só de referência**, como no modelo de déficit.
 - **Onde:** `datalake/workflows/previsao_energia.json`, `datalake/pipeline/gold_previsao_energia.py`, `supabase/migrations/20261125090200_previsoes_ml.sql`, `frontend/src/components/PrevisaoSemana.jsx`.
 
-### 14. Planos e preços da landing page (vitrine)
-- **Estado atual:** a landing page (`/`) mostra três planos (Casa grátis até 12 placas e 1 grupo; Comércio R$ 30/mês até 60 placas e 5 grupos; Usina R$ 120/mês até 500 placas e 50 grupos), com alternância mensal/anual. É só apresentação: os três botões levam ao cadastro normal.
-- **Falta:** o plano do usuário no banco, os limites de placas e grupos (hoje qualquer conta cadastra quantos quiser e usa todos os recursos), a cobrança (gateway de pagamento) e a tela para trocar de plano.
+### 14. Planos da landing page (vitrine)
+- **Estado atual:** a landing page (`/`) mostra os três planos da apresentação, por faixa de placas cadastradas (Essencial, menos de 1.000; Profissional, de 1.000 a 5.000; Escala, mais de 5.000), todos com os mesmos recursos e sem preço na página. É só apresentação: os três botões levam ao cadastro normal.
+- **Falta:** o plano do usuário no banco, a faixa de placas de cada plano aplicada no cadastro (hoje qualquer conta cadastra quantas quiser), o preço de cada faixa, a cobrança (gateway de pagamento) e a tela para trocar de plano.
 - **Onde:** `frontend/src/pages/LandingPage.jsx` (`PLANOS`), nova migration em `supabase/migrations/`, `frontend/src/pages/SettingsPage.jsx`.
 
 ---
