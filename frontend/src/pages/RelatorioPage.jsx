@@ -52,11 +52,12 @@ function Variacao({ valor, pp = false, inverter = false }) {
 }
 
 // Sparkline: uma barra por dia, só a forma (do menor ao maior dia, senão o desempenho ~95% vira um bloco).
-// Dia sem dado fica sem barra.
+// Dia sem dado fica sem barra. Todos os dias iguais: barra cheia, ou só um traço no chão se forem todos zero.
 function Barrinhas({ valores }) {
   const comDado = valores.filter((valor) => valor != null).map(Number);
   const [menor, maior] = [Math.min(...comDado), Math.max(...comDado)];
-  const altura = (valor) => (valor == null ? 0 : maior > menor ? 4 + ((valor - menor) / (maior - menor)) * 28 : 32);
+  const igual = maior === 0 ? 1 : 32;
+  const altura = (valor) => (valor == null ? 0 : maior > menor ? 4 + ((valor - menor) / (maior - menor)) * 28 : igual);
   return (
     <svg className="sv-barrinhas" viewBox={`0 0 ${valores.length * 4} 32`} preserveAspectRatio="none" aria-hidden="true">
       {valores.map((valor, i) => (
