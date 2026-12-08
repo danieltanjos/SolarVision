@@ -39,6 +39,7 @@ test("anônimo não lê dados (RLS)", async () => {
     });
   assert.deepEqual(await (await rest("grupos_solares?select=id")).json(), []);
   assert.ok(!(await rest("rpc/dashboard_resumo", { method: "POST" })).ok);
+  assert.ok(!(await rest("rpc/calendario_estimado", { method: "POST" })).ok);
   assert.ok(!(await rest("alertas?select=id")).ok);
 });
 
@@ -120,6 +121,12 @@ test("pg_cron carrega 5 anos de clima da placa nova e o dashboard estima a gera�
   assert.ok(daPlaca.length >= 30 && daPlaca.some((p) => p.estimadaWh > 0), "sem energia estimada da placa no último mês");
   assert.deepEqual(await api.getDashboardMetrics({ ...mes, grupoId: grupo.id }), daPlaca);
   assert.deepEqual(await api.getDashboardMetrics({ ...mes, placaId: -1 }), []);
+
+  // Calendário de geração: a mesma energia estimada por dia, pela função leve (calendario_estimado).
+  const calendario = await api.getCalendarioEstimado({ dataInicio: mes.dataInicio, dataFim: mes.dataFim, placaId: placa.id });
+  assert.deepEqual(calendario.map((p) => p.x), daPlaca.map((p) => p.x));
+  assert.ok(calendario.every((p, i) => Math.abs(p.estimadaWh - daPlaca[i].estimadaWh) <= 0.02), "calendário difere do dashboard");
+  assert.deepEqual(await api.getCalendarioEstimado({ dataInicio: mes.dataInicio, dataFim: mes.dataFim, placaId: -1 }), []);
 
   // Real simulado = estimado menos a sujeira além dos 2% do PR (até 18%; a chuva também limpa), antes da limpeza registrada agora há pouco.
   const antesDaLimpeza = daPlaca.filter((p) => new Date(p.x) < Date.now() - 2 * 864e5 && p.estimadaWh > 0);
