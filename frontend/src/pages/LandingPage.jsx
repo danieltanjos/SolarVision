@@ -110,56 +110,33 @@ const PASSOS = [
   { titulo: "Acompanhe", texto: "Em cerca de um minuto o histórico de 5 anos e a previsão da semana estão prontos." }
 ];
 
-// ponytail: planos só de vitrine; o app ainda não cobra nem limita placas ou grupos (ver docs/FEATURES-INCOMPLETAS.md).
+// ponytail: planos só de vitrine, os mesmos da apresentação; o app ainda não cobra nem limita placas (ver docs/FEATURES-INCOMPLETAS.md).
+const TUDO = ["Real × estimado", "Perda por sujeira", "Quando limpar", "Alertas", "Ranking", "Relatório"];
 const PLANOS = [
-  {
-    nome: "Casa", para: "Para o telhado da sua casa.", mensal: 0, limite: "Até 12 placas · 1 grupo", botao: "Criar conta grátis",
-    itens: ["Estimativa pelo clima real", "Previsão de 7 dias", "Recomendação de limpeza", "Economia em reais"]
-  },
-  {
-    nome: "Comércio", para: "Para lojas, sítios e pequenas empresas.", mensal: 30, limite: "Até 60 placas · 5 grupos", botao: "Escolher Comércio", popular: true,
-    itens: ["Tudo do plano Casa", "Importação de leituras do inversor (CSV)", "Ranking das placas com aviso de anomalia", "Alertas diários de limpeza e desempenho", "Relatório do período"]
-  },
-  {
-    nome: "Usina", para: "Para integradores e usinas de solo.", mensal: 120, limite: "Até 500 placas · 50 grupos", botao: "Escolher Usina",
-    itens: ["Tudo do plano Comércio", "Média histórica de 5 anos e calendário de geração", "Acerto da previsão dia a dia", "Alerta de previsão baixa para amanhã"]
-  }
+  { nome: "Essencial", para: "Condomínios, empresas e produtores rurais.", faixa: "Menos de 1.000 placas" },
+  { nome: "Profissional", para: "Integradoras e usinas de médio porte.", faixa: "De 1.000 a 5.000 placas" },
+  { nome: "Escala", para: "Usinas e fazendas solares, até o milhão de placas.", faixa: "Mais de 5.000 placas", destaque: true }
 ];
 
 function Planos() {
-  const [anual, setAnual] = useState(false);
   return (
     <section className="wrap planos" id="planos">
       <div className="planos-head">
-        <div>
-          <h2>Planos e preços</h2>
-          <p>O plano acompanha o tamanho da sua instalação. Comece grátis e troque quando passar do limite de placas.</p>
-        </div>
-        <div className="ciclo" role="group" aria-label="Ciclo de cobrança">
-          <button type="button" aria-pressed={!anual} onClick={() => setAnual(false)}>Mensal</button>
-          <button type="button" aria-pressed={anual} onClick={() => setAnual(true)}>Anual <small>· 2 meses grátis</small></button>
-        </div>
+        <h2>Planos</h2>
+        <p>Assinatura mensal pela faixa de placas cadastradas. Todos os planos com tudo.</p>
       </div>
       <div className="plan-grid">
-        {PLANOS.map((plano) => {
-          // Anual = 10 mensalidades cobradas de uma vez.
-          const porMes = anual ? (plano.mensal * 10) / 12 : plano.mensal;
-          const cobranca = !plano.mensal ? "Grátis para sempre" : anual ? `R$ ${(plano.mensal * 10).toLocaleString("pt-BR")} cobrados uma vez por ano` : "Cobrado todo mês";
-          return (
-            <Inclina key={plano.nome} graus={8} className={`plano3d${plano.popular ? " top" : ""}`}>
-              <article className="plano">
-                {plano.popular ? <span className="selo">Mais popular</span> : null}
-                <h3>{plano.nome}</h3>
-                <p className="para">{plano.para}</p>
-                <p className="preco"><b>R$ {porMes}</b>{plano.mensal ? <span>/mês</span> : null}</p>
-                <p className="cobranca">{cobranca}</p>
-                <p className="limite">{plano.limite}</p>
-                <ul>{plano.itens.map((item) => <li key={item}>{item}</li>)}</ul>
-                <Link className={`lp-btn${plano.popular ? "" : " ghost"}`} to="/register">{plano.botao}</Link>
-              </article>
-            </Inclina>
-          );
-        })}
+        {PLANOS.map((plano) => (
+          <Inclina key={plano.nome} graus={8} className={`plano3d${plano.destaque ? " top" : ""}`}>
+            <article className="plano">
+              <h3>{plano.nome}</h3>
+              <p className="para">{plano.para}</p>
+              <p className="limite">{plano.faixa}</p>
+              <ul>{TUDO.map((item) => <li key={item}>{item}</li>)}</ul>
+              <Link className={`lp-btn${plano.destaque ? "" : " ghost"}`} to="/register">Criar conta</Link>
+            </article>
+          </Inclina>
+        ))}
       </div>
     </section>
   );

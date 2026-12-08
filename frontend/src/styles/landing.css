@@ -94,29 +94,19 @@
   .steps h3 { font-size: 1.05rem; }
   .steps p { color: var(--muted); font-size: .95rem; }
 
-  /* Planos: três cartões que inclinam; o do meio é o destaque (azul-marinho, mais alto, selo âmbar). */
+  /* Planos: três cartões que inclinam; o de destaque é azul-marinho e mais alto. */
   .planos { padding-block: 3.5rem 4.5rem; display: flex; flex-direction: column; gap: 2.5rem; border-top: 1px solid var(--border); }
-  .planos-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem 2rem; }
-  .planos-head > div:first-child { display: flex; flex-direction: column; gap: .5rem; }
+  .planos-head { display: flex; flex-direction: column; gap: .5rem; }
   .planos-head p { color: var(--muted); max-width: 34rem; }
-  .ciclo { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
-  .ciclo button { border: 0; background: transparent; padding: .45rem 1rem; border-radius: 999px; font: 600 .9rem var(--body); color: var(--muted); cursor: pointer; white-space: nowrap; }
-  .ciclo button[aria-pressed="true"] { background: var(--navy); color: var(--on-navy); }
-  .ciclo small { font-size: 1em; font-weight: 500; }
   .plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.75rem; }
   .plano3d { perspective: 1000px; }
   .plano3d.top { margin-block: -14px; }
   .plano { position: relative; height: 100%; box-sizing: border-box; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 1.75rem 1.5rem; display: flex; flex-direction: column; gap: 1.1rem;
     transform: rotateY(var(--ry, 0deg)) rotateX(var(--rx, 0deg)); transition: transform .2s ease-out; }
   .top .plano { background: var(--navy); border-color: var(--navy); color: var(--on-navy); box-shadow: var(--shadow); padding-block: calc(1.75rem + 14px); }
-  .selo { position: absolute; top: -.8rem; left: 1.5rem; background: var(--accent); color: var(--on-accent); font: 700 .72rem var(--body); letter-spacing: .07em; text-transform: uppercase; padding: .3rem .75rem; border-radius: 999px; }
   .plano h3 { font-size: 1.25rem; }
   .plano .para { font-size: .9rem; color: var(--muted); margin-top: -.7rem; }
-  .preco { display: flex; align-items: baseline; gap: .35rem; font-variant-numeric: tabular-nums; }
-  .preco b { font: 700 2.6rem/1 var(--display); letter-spacing: -.03em; }
-  .preco span, .cobranca { font-size: .85rem; color: var(--muted); }
-  .cobranca { margin-top: -.8rem; }
-  .top .para, .top .preco span, .top .cobranca { color: var(--on-navy-muted); }
+  .top .para { color: var(--on-navy-muted); }
   .limite { font: 600 1rem var(--display); padding: .7rem .9rem; border-radius: 10px; background: var(--tint); }
   .top .limite { background: rgba(255, 255, 255, .13); }
   .plano ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .55rem; font-size: .95rem; flex: 1; }
