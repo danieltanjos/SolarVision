@@ -183,6 +183,17 @@ export function getDashboardMetrics({ granularidade, dataInicio, dataFim, grupoI
   );
 }
 
+// Energia estimada por dia (só o clima), para o Calendário de geração: leve o bastante para um ano inteiro.
+// Sem a função no banco (migration ainda não aplicada), cai no dashboard_metricas, mais pesado.
+export async function getCalendarioEstimado({ dataInicio, dataFim, grupoId = null, placaId = null }) {
+  const { data, error } = await supabase
+    .rpc("calendario_estimado", { data_inicio: dataInicio, data_fim: dataFim, grupo: grupoId, placa: placaId })
+    .select("x, estimadaWh:estimada_wh");
+  if (error?.code === "PGRST202") return getDashboardMetrics({ granularidade: "dia", dataInicio, dataFim, grupoId, placaId });
+  if (error) throw error;
+  return data;
+}
+
 // Grava um lote de leituras { dataHora, watts } de uma placa; reimportar o mesmo instante atualiza em vez de duplicar.
 export function salvarLeituras(placaId, leituras) {
   return unwrap(
